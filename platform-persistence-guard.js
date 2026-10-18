@@ -221,7 +221,8 @@
         }));
       }
       const migration=[];
-      for(let i=0;i<localStorage.length;i++){
+      // RL244: advisor pages restore verified cloud state and retain unknown local copies for manual recovery.
+      for(let i=0;window.PLATFORM_PERSISTENCE_DISABLE_LOCAL_MIGRATION!==true&&i<localStorage.length;i++){
         const k=localStorage.key(i); if(!track(k)||scopeFor(k)!==scope||canonicalKeys.has(k)) continue;
         const v=nativeGet.call(localStorage,k); if(v!==null) migration.push({key:k,value:v,deleted:false});
       }

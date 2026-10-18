@@ -1949,7 +1949,8 @@ body{overflow-x:hidden}
 <link rel="stylesheet" href="premium-ui.css?v=2026.10.08-RL238-central-build">
 <script defer src="premium-ui.js?v=2026.10.08-RL238-central-build"></script>
 <script src="platform-state-engine.js?v=2026.10.08-RL238-central-build"></script>
-<script src="platform-persistence-guard.js?v=2026.10.08-RL238-central-build"></script>
+<script>window.PLATFORM_PERSISTENCE_DISABLE_LOCAL_MIGRATION=true;</script>
+<script src="platform-persistence-guard.js?v=20261018-RL244"></script>
 <style id="im-static-messaging-style">
 .im-static-messaging-btn{position:relative;display:inline-flex!important;align-items:center;justify-content:center;gap:7px;white-space:nowrap;text-decoration:none!important;background:#f0fdfa!important;color:#0f766e!important;border:1px solid #ccfbf1!important;border-radius:12px;padding:8px 14px;font-size:12px;font-weight:800;visibility:visible!important;opacity:1!important;pointer-events:auto!important}
 .im-static-messaging-btn:hover{background:#ccfbf1!important}
@@ -5528,6 +5529,7 @@ function showFinalApproval(){var t=val('meetTitle')||'محضر اجتماع', li
 </div>
 </div>
 </div>
+<script src="student-advisor-records-store.js?v=20261018-RL244"></script>
 <script id="ADVISOR_RECORDS_ARCHIVE_ENGINE">
 (function(){
   if(window.__ADVISOR_RECORDS_ARCHIVE_ENGINE__) return;
@@ -5540,20 +5542,9 @@ function showFinalApproval(){var t=val('meetTitle')||'محضر اجتماع', li
   var pendingSmartRecordId = null;
 
   function esc(v){return String(v||'').replace(/[&<>"']/g,function(ch){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch];});}
-  function read(){try{return JSON.parse(localStorage.getItem(ARCHIVE_KEY)||'[]');}catch(e){return [];}}
-  async function write(items){
-    var before=localStorage.getItem(ARCHIVE_KEY)||'[]',raw=JSON.stringify(items||[]);
-    localStorage.setItem(ARCHIVE_KEY,raw);
-    try{
-      var guard=window.PlatformPersistenceGuard;
-      if(!guard||typeof guard.writeExactValues!=='function'||typeof guard.readExactValues!=='function')throw new Error('محرك الأرشيف السحابي غير متاح');
-      var saved=await guard.writeExactValues({moduleKey:'student_advisor',scope:'user',values:{[ARCHIVE_KEY]:raw}});
-      if(!saved||saved.ok===false)throw new Error(saved&&saved.error||'تعذر حفظ فهرس أرشيف السجلات');
-      var checked=await guard.readExactValues({moduleKey:'student_advisor',scope:'user',keys:[ARCHIVE_KEY]});
-      if(!checked||!checked.ok||String(checked.values&&checked.values[ARCHIVE_KEY]||'')!==raw)throw new Error('لم يكتمل التحقق السحابي من أرشيف السجلات');
-      return true;
-    }catch(e){localStorage.setItem(ARCHIVE_KEY,before);throw e}
-  }
+  var archiveRows=[],archiveOwner='',archiveWarning='';
+  function read(){try{return archiveOwner===window.AdvisorRecordsStore.context()?archiveRows:[];}catch(_){return [];}}
+  async function reloadArchive(){archiveRows=await window.AdvisorRecordsStore.loadArchive();archiveOwner=window.AdvisorRecordsStore.context();archiveWarning=archiveRows.catalogWarning||'';return archiveRows;}
   function folderById(id){return FOLDERS.find(function(f){return f.id===id;})||FOLDERS[0]||{id:'other',name:'سجل'};}
   function contentEl(){return document.getElementById('advisor-records-archive-content');}
   function docForRecord(r, autoPrint){
@@ -5567,12 +5558,13 @@ function showFinalApproval(){var t=val('meetTitle')||'محضر اجتماع', li
   }
 
   window.openAdvisorRecordsArchiveView = async function(){
-    try{if(window.PlatformRecordSaveEngine&&!PlatformRecordSaveEngine.isSystemAdminContext()){const cloud=await PlatformRecordSaveEngine.listAll({moduleKey:'student_advisor_records',recordType:'advisor_record',scope:'user'});let legacy=[];try{legacy=JSON.parse(localStorage.getItem('student_advisor_records_archive_v2')||'[]').filter(x=>!x.__recordEngineV2)}catch(_){legacy=[]}const modern=(cloud||[]).map(x=>Object.assign({},x.data||{},{academicYear:x.meta?.academicYear,semester:x.meta?.semester,__recordEngineV2:true}));const map=new Map();legacy.concat(modern).forEach(r=>{if(r){const k=String(r.id||r.sourceRecordId||'');if(k)map.set(k,r)}});localStorage.setItem('student_advisor_records_archive_v2',JSON.stringify([...map.values()]));}}catch(e){console.error('[advisor records independent hydrate]',e)}
     var v=document.getElementById('advisor-records-archive-view');
-    if(v){ v.style.display='block'; v.scrollTop=0; }
-    if(document.documentElement) document.documentElement.style.overflow='hidden';
-    if(document.body) document.body.style.overflow='hidden';
-    renderAdvisorRecordsArchiveFolders();
+    if(v){v.style.display='block';v.scrollTop=0;}
+    if(document.documentElement)document.documentElement.style.overflow='hidden';
+    if(document.body)document.body.style.overflow='hidden';
+    var c=contentEl();if(c)c.textContent='جارٍ تحميل السجلات المحفوظة من السحابة...';
+    try{await reloadArchive();renderAdvisorRecordsArchiveFolders();}
+    catch(e){archiveRows=[];archiveOwner='';if(c){c.textContent='تعذر تحميل الأرشيف. '+e.message+' ';var retry=document.createElement('button');retry.textContent='إعادة المحاولة';retry.onclick=window.openAdvisorRecordsArchiveView;c.appendChild(retry);}}
   };
   window.closeAdvisorRecordsArchiveView = function(){
     var v=document.getElementById('advisor-records-archive-view');
@@ -5586,7 +5578,7 @@ function showFinalApproval(){var t=val('meetTitle')||'محضر اجتماع', li
     var items=read();
     var counts={};
     items.forEach(function(r){counts[r.folderId]=(counts[r.folderId]||0)+1;});
-    c.innerHTML='<div class="ara-grid">'+FOLDERS.map(function(f){
+    c.innerHTML=(archiveWarning?'<div role="alert">'+esc(archiveWarning)+' <button onclick="openAdvisorRecordsArchiveView()">إعادة المحاولة</button></div>':'')+'<div class="ara-grid">'+FOLDERS.map(function(f){
       return '<div class="ara-folder" onclick="openAdvisorRecordsArchiveFolder(\''+esc(f.id)+'\')">'
         + '<span class="ara-count">'+(counts[f.id]||0)+' سجل</span>'
         + '<div class="ara-icon">📂</div>'
@@ -5640,8 +5632,8 @@ function showFinalApproval(){var t=val('meetTitle')||'محضر اجتماع', li
   window.deleteAdvisorArchivedRecord = async function(id){
     if(!confirm('هل تريد حذف هذا السجل؟')) return;
     var item=read().find(function(x){return String(x.id)===String(id);});
-    try{if(item&&window.PlatformRecordSaveEngine&&!PlatformRecordSaveEngine.isSystemAdminContext()){await PlatformRecordSaveEngine.remove({moduleKey:'student_advisor_records',recordType:'advisor_record',recordId:String(item.id),academicYear:item.academicYear||localStorage.getItem('school_info_academic_year')||'1448',semester:item.semester||'سنوي',scope:'user'});}}catch(e){console.error(e);alert('تعذر تأكيد حذف السجل سحابيًا؛ لم يتم الحذف.');return;}
-    var ok=await write(read().filter(function(r){return String(r.id)!==String(id);}));
+    try{if(item&&window.PlatformRecordSaveEngine&&!PlatformRecordSaveEngine.isSystemAdminContext()){var removed=await PlatformRecordSaveEngine.remove({moduleKey:'student_advisor_records',recordType:'advisor_record',recordId:String(item.id),academicYear:item.academicYear||localStorage.getItem('school_info_academic_year')||'1448',semester:item.semester||'سنوي',scope:'user'});if(removed.verification)await removed.verification;}}catch(e){console.error(e);alert('تعذر تأكيد حذف السجل سحابيًا؛ لم يتم الحذف.');return;}
+    var ok=false;try{await window.AdvisorRecordsStore.removeRecord(id);await reloadArchive();ok=true;}catch(e){alert('تعذر تأكيد حذف السجل: '+e.message);return;}
     if(ok){if(item) openAdvisorRecordsArchiveFolder(item.folderId); else renderAdvisorRecordsArchiveFolders();}
   };
 
@@ -5688,12 +5680,12 @@ function showFinalApproval(){var t=val('meetTitle')||'محضر اجتماع', li
   };
 
   window.saveAdvisorRecordToArchive = async function(payload){
-    payload=payload||{}; var items=read(); var folderId=payload.folderId||payload.formId||FOLDERS[0].id; var studentName=(payload.personName||payload.studentName||'').trim()||'بدون اسم';
+    payload=payload||{}; var items=await reloadArchive(); var folderId=payload.folderId||payload.formId||FOLDERS[0].id; var studentName=(payload.personName||payload.studentName||'').trim()||'بدون اسم';
     var editId=Number(sessionStorage.getItem('advisor_record_edit_id')||0), saved;
     if(editId){var idx=items.findIndex(function(r){return Number(r.id)===editId});if(idx>=0){saved=Object.assign({},items[idx],{folderId:folderId,title:payload.title||folderById(folderId).name,baseName:studentName,studentName:studentName,displayName:items[idx].displayName||studentName,htmlContent:payload.htmlContent||'',summary:payload.summary||'',formValues:payload.formValues||[],updatedAt:new Date().toISOString()});items[idx]=saved;}else editId=0;}
     if(!editId){var duplicateNo=items.filter(function(r){return r.folderId===folderId&&r.baseName===studentName;}).length+1;saved={id:Date.now(),folderId:folderId,title:payload.title||folderById(folderId).name,baseName:studentName,studentName:studentName,duplicateNo:duplicateNo,displayName:duplicateNo>1?studentName+' ('+duplicateNo+')':studentName,htmlContent:payload.htmlContent||'',summary:payload.summary||'',formValues:payload.formValues||[],pdfMode:true,createdAt:new Date().toLocaleString('ar-SA'),createdAtIso:new Date().toISOString()};items.push(saved);}
     try{
-      var ok=await write(items);if(!ok)return false;
+      await window.AdvisorRecordsStore.saveRecord(saved);await reloadArchive();
       var verify=read().find(function(r){return Number(r.id)===Number(saved.id)&&r.folderId===folderId});
       if(!verify)throw new Error('تعذر التحقق من ظهور السجل داخل مجلده');
       try{
@@ -5701,7 +5693,7 @@ function showFinalApproval(){var t=val('meetTitle')||'محضر اجتماع', li
         var ay=(saved.academicYear||localStorage.getItem('school_info_academic_year')||localStorage.getItem('academic_year')||'1448');
         var sem=(saved.semester||localStorage.getItem('semester')||localStorage.getItem('current_semester')||'سنوي');
         saved.academicYear=ay;saved.semester=sem;saved.__recordEngineV2=true;
-        await PlatformRecordSaveEngine.save({moduleKey:'student_advisor_records',recordType:'advisor_record',recordId:String(saved.id),academicYear:ay,semester:sem,scope:'user',folderId:folderId,title:saved.title||folderById(folderId).name,entityId:saved.studentId||'',entityType:'student',data:saved,createdAt:saved.createdAtIso});
+        var catalogSaved=await PlatformRecordSaveEngine.save({moduleKey:'student_advisor_records',recordType:'advisor_record',recordId:String(saved.id),academicYear:ay,semester:sem,scope:'user',folderId:folderId,title:saved.title||folderById(folderId).name,entityId:saved.studentId||'',entityType:'student',data:saved,createdAt:saved.createdAtIso});if(catalogSaved.verification)await catalogSaved.verification;
         }
       }catch(secondaryError){console.warn('[advisor record secondary catalog]',secondaryError)}
       sessionStorage.removeItem('advisor_record_edit_id');if(document.getElementById('advisor-records-archive-view')&&document.getElementById('advisor-records-archive-view').style.display!=='none')renderAdvisorRecordsArchiveFolders();return true;
@@ -5710,7 +5702,7 @@ function showFinalApproval(){var t=val('meetTitle')||'محضر اجتماع', li
 
   window.addEventListener('message',function(event){
     var data=event.data||{};
-    if(data.type==='ADVISOR_RECORD_SAVED') saveAdvisorRecordToArchive(data.payload||{});
+    if(event.origin===location.origin && event.source!==window && data.type==='ADVISOR_RECORD_SAVED') saveAdvisorRecordToArchive(data.payload||{}).catch(e=>alert(e.message));
   });
 })();
 </script>

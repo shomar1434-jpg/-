@@ -1048,22 +1048,45 @@
 <link rel="stylesheet" href="premium-ui.css">
 <script defer src="premium-ui.js"></script>
 
-<script>window.CLOUD_STATE_CONFIG={moduleKey:'student_advisor',scope:'user',legacyModules:['student_advisor_records'],keys:['moajeh_system_database','student_advisor_records_archive_v2','student_advisor_custom_settings_v1'],prefixes:['moajeh_']};</script>
+<script>window.CLOUD_STATE_CONFIG={moduleKey:'student_advisor',scope:'user',legacyModules:['student_advisor_records'],keys:['moajeh_system_database','student_advisor_records_archive_v2','student_advisor_custom_settings_v1'],prefixes:[]};</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="supabase-bridge.js"></script>
 <script src="platform-state-engine.js"></script>
-<script src="platform-persistence-guard.js?v=20260828-canonical-archive-v6"></script>
-<script id="canonical-record-archive-hydrate-v4">(function(){async function h(){try{var g=window.PlatformPersistenceGuard;if(g&&typeof g.readExact==='function')await g.readExact({moduleKey:'student_advisor',scope:'user',keys:['student_advisor_records_archive_v2']});}catch(e){console.error('[record archive canonical hydrate]',e)}}if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',h,{once:true});else h();window.addEventListener('platform-persistence-ready',h,{once:true});})();</script>
+<script>window.PLATFORM_PERSISTENCE_DISABLE_LOCAL_MIGRATION=true;</script>
+<script src="platform-persistence-guard.js?v=20261018-RL244"></script>
+<script src="student-advisor-records-store.js?v=20261018-RL244"></script>
 <script defer src="school-base-settings-source.js"></script>
 <link rel="stylesheet" href="responsive-layout.css?v=20260818-responsive-1">
 </head>
 <body class="bg-slate-50 text-slate-800 font-sans h-screen flex flex-col overflow-hidden" data-platform-role="student_advisor">
+<div id="advisor-cloud-status" role="status" aria-live="polite" style="position:fixed;bottom:12px;left:12px;z-index:99999;background:#fff;border:2px solid #0da9a6;border-radius:12px;padding:10px;max-width:90vw;font-size:13px;box-shadow:0 2px 12px #0002">
+<span id="advisor-cloud-status-text">جارٍ استرجاع بيانات السجلات من السحابة...</span>
+<button type="button" id="advisor-cloud-retry" hidden onclick="advisorRetryDraft()">إعادة المحاولة</button>
+<button type="button" id="advisor-cloud-save" hidden onclick="advisorSaveDraftNow()">حفظ الآن</button>
+</div>
+<script id="advisor-records-lifecycle-RL244">
+window.advisorRecordsReadyPromise=new Promise(resolve=>{window.advisorRecordsReadyResolve=resolve;});
+window.advisorRenderDraftState=function(info){
+ const form=document.getElementById('system-form');if(form){form.inert=info.state!=='ready';form.setAttribute('aria-busy',String(info.state!=='ready'));}
+ const label=document.getElementById('advisor-cloud-status-text');
+ if(label)label.textContent=info.state==='error'?'تعذر الاسترجاع أو الحفظ: '+info.message+' — بقيت المدخلات الحالية في الصفحة.':info.state==='loading'?'جارٍ استرجاع بيانات السجلات؛ انتظر قبل الإدخال.':info.pending?'تعديلات بانتظار تأكيد الحفظ السحابي؛ انتظر قبل إغلاق الصفحة.':'تم التحقق من البيانات السحابية، والسجلات جاهزة.';
+ document.getElementById('advisor-cloud-retry').hidden=info.state!=='error';
+ document.getElementById('advisor-cloud-save').hidden=info.state!=='ready'||!info.pending;
+};
+window.advisorRetryDraft=async function(){try{const ok=await AdvisorRecordsStore.draft.retry();if(ok){advisorRecordsReadyResolve();await loadAdvisorArchiveEditHandoff();}}catch(e){alert(e.message);}};
+window.advisorSaveDraftNow=async function(){try{saveToLocalStorage();await AdvisorRecordsStore.draft.flush();}catch(e){alert(e.message);}};
+document.addEventListener('DOMContentLoaded',()=>advisorRenderDraftState({state:'loading'}),{once:true});
+['beforeinput','keydown','click','paste','drop'].forEach(type=>document.addEventListener(type,function(event){
+ if(!AdvisorRecordsStore.draft.canEdit()&&!window.__advisorRecordRestoring&&event.target.closest?.('#system-form')){event.preventDefault();event.stopImmediatePropagation();}
+},{capture:true}));
+window.addEventListener('beforeunload',function(event){if(window.__advisorUserDirty&&AdvisorRecordsStore.draft.canEdit())saveToLocalStorage();if(AdvisorRecordsStore.draft.hasPending()){event.preventDefault();event.returnValue='';}});
+</script>
 
     <!-- نظام التنبيهات المخصص -->
     <div id="toast-banner" class="fixed top-5 left-5 z-50 transform -translate-x-full transition-transform duration-500 ease-in-out bg-slate-900 text-white px-6 py-4 rounded-xl shadow-2xl flex items-center space-x-3 space-x-reverse border-r-4 border-emerald-500 max-w-sm">
         <span class="text-xl">💡</span>
         <div>
-            <p id="toast-message" class="text-sm font-bold">تم حفظ التغييرات تلقائياً في المتصفح!</p>
+            <p id="toast-message" class="text-sm font-bold">تظهر حالة الحفظ السحابي في شريط السجلات.</p>
         </div>
     </div>
 
@@ -2470,7 +2493,7 @@
 
     <!-- تذييل الصفحة للمعلومات الفنية -->
     <footer class="no-print bg-slate-100 border-t border-slate-200 py-2 px-6 flex justify-between items-center text-[10px] text-slate-500 flex-none z-10">
-        <p>جميع العمليات وحفظ السجلات مشفرة بالكامل وتتم محلياً بالمتصفح حمايةً لخصوصية الطلاب/الطالب/ـةات.</p>
+        <p>تُحفظ السجلات في سحابة المدرسة ضمن حساب الموجه/الموجهة. انتظر تأكيد الحفظ قبل إغلاق الصفحة.</p>
         <p>© المملكة العربية السعودية - وزارة التعليم</p>
     </footer>
 
@@ -2705,9 +2728,37 @@
             if (formBadgeTitle) formBadgeTitle.innerText = titleText;
         }
 
-        function loadAdvisorArchiveEditHandoff(){
-          try{var h=JSON.parse(sessionStorage.getItem('advisor_record_edit_payload')||'null');if(!h||!h.folderId)return;switchTab(h.folderId);(h.formValues||[]).forEach(function(v){var el=(v.id&&document.getElementById(v.id))||(v.name&&document.querySelector('[name="'+CSS.escape(v.name)+'"]'));if(!el)return;if(v.type==='checkbox'||v.type==='radio')el.checked=!!v.value;else el.value=v.value==null?'':v.value;});sessionStorage.setItem('advisor_record_edit_id',String(h.id));sessionStorage.removeItem('advisor_record_edit_payload');}catch(e){console.error(e)}}
-        setTimeout(loadAdvisorArchiveEditHandoff,0);
+        async function loadAdvisorArchiveEditHandoff(){
+          if(new URLSearchParams(location.search||'').get('advisor_context')==='analysis'){
+            sessionStorage.removeItem('advisor_record_edit_payload');sessionStorage.removeItem('advisor_record_edit_id');return;
+          }
+          const raw=sessionStorage.getItem('advisor_record_edit_payload');
+          if(!raw)return;
+          const requested=JSON.parse(raw);
+          const h=(await window.AdvisorRecordsStore.loadArchive()).find(r=>String(r.id)===String(requested.id));
+          if(!h)throw new Error('السجل المطلوب للتعديل غير موجود في أرشيف هذا الحساب.');
+          window.__advisorRecordRestoring=(window.__advisorRecordRestoring||0)+1;
+          try {
+            switchTab(h.folderId);
+            const active=document.getElementById(h.folderId);
+            active?.querySelectorAll('table[id]').forEach(function(table){
+              const tbody=table.querySelector('tbody');if(!tbody)return;
+              const stems=Array.from(tbody.querySelectorAll('tr:first-child input,tr:first-child select,tr:first-child textarea')).map(el=>(el.name||'').replace(/\d+$/,''));
+              let count=1;
+              (h.formValues||[]).forEach(function(v){const match=String(v.name||'').match(/^(.*_)(\d+)$/);if(match&&stems.includes(match[1]))count=Math.max(count,Number(match[2])+1);});
+              while(tbody.querySelectorAll('tr').length>count)tbody.querySelector('tr:last-child').remove();
+              while(tbody.querySelectorAll('tr').length<count)addTableRow(table.id);
+            });
+            active?.querySelectorAll('input,textarea,select').forEach(function(el){if(el.type==='checkbox'||el.type==='radio')el.checked=false;else el.value='';});
+            (h.formValues||[]).forEach(function(v){
+              const el=(v.id&&document.getElementById(v.id))||(v.name&&document.querySelector('[name="'+CSS.escape(v.name)+'"]'));
+              if(!el)return;
+              if(v.type==='checkbox'||v.type==='radio')el.checked=!!v.value;else el.value=v.value==null?'':v.value;
+            });
+            sessionStorage.setItem('advisor_record_edit_id',String(h.id));
+            sessionStorage.removeItem('advisor_record_edit_payload');
+          } finally {window.__advisorRecordRestoring--;}
+        }
 
         // تصفية وقفل الاستمارات عند البحث في السايدبار
         function filterForms() {
@@ -2789,6 +2840,7 @@
 
         // حفظ كامل بيانات المنظومة في LocalStorage
         function saveToLocalStorage() {
+            if (window.__advisorRecordRestoring || !window.AdvisorRecordsStore?.draft.canEdit()) return false;
             const form = document.getElementById('system-form');
             const data = {};
 
@@ -2834,20 +2886,22 @@
                 data[`table_rows_count_${tId}`] = tbody.querySelectorAll('tr').length;
             });
 
-            localStorage.setItem('moajeh_system_database', JSON.stringify(data));
+            return window.AdvisorRecordsStore.draft.queue(JSON.stringify(data));
         }
 
         // استرجاع البيانات وتحميلها وتجهيز هيكل الجداول ديناميكياً
-        function loadFromLocalStorage() {
-            const raw = localStorage.getItem('moajeh_system_database');
+        function loadFromLocalStorage(rawOverride) {
+            const raw = arguments.length ? rawOverride : localStorage.getItem('moajeh_system_database');
             if (!raw) return;
 
             const data = JSON.parse(raw);
-
+            window.__advisorRecordRestoring = (window.__advisorRecordRestoring || 0) + 1;
+            try {
             // استعادة بيانات الحقول العامة للترويسة
             if(data['global_edu_dir']) document.getElementById('global-edu-dir').value = data['global_edu_dir'];
             if(data['global_school_name']) document.getElementById('global-school-name').value = data['global_school_name'];
             if(data['global_day']) document.getElementById('global-day').value = data['global_day'];
+            if(data['global_academic_year']) document.getElementById('header-academic-year').value = data['global_academic_year'];
             if(data['global_date_day']) document.getElementById('global-date-day').value = data['global_date_day'];
             if(data['global_date_month']) document.getElementById('global-date-month').value = data['global_date_month'];
             if(data['global_date_year']) document.getElementById('global-date-year').value = data['global_date_year'];
@@ -2900,18 +2954,21 @@
                     const field = fields[0];
                     if (field.type === 'checkbox') {
                         field.checked = data[key];
+                    } else if (field.type === 'radio') {
+                        fields.forEach(function(radio){radio.checked=String(radio.value)===String(data[key]);});
                     } else {
                         field.value = data[key];
                     }
                 }
             }
+            } finally { window.__advisorRecordRestoring--; }
         }
 
         // تفريغ قاعدة البيانات ومسح الذاكرة بالكامل بعد تأكيد المستخدم
-        function clearAllData() {
+        async function clearAllData() {
+            if (!window.AdvisorRecordsStore?.draft.canEdit()) return;
             const confirmReset = confirm("⚠️ هل أنت متأكد من رغبتك في مسح كافة الحقول المدخلة بجميع السجلات والتواقيع الرقمية وإعادة المنصة لوضع الضبط الأصلي؟ لا يمكن التراجع عن هذا الإجراء.");
             if (confirmReset) {
-                localStorage.removeItem('moajeh_system_database');
                 document.getElementById('system-form').reset();
                 
                 // تفريغ التواقيع
@@ -2944,14 +3001,18 @@
                     tbody.querySelector('tr td:first-child').innerText = convertNumToArabic(1);
                 });
 
-                showNotification("🧹 تم مسح المنصة والمدخلات بنجاح وإعادة ضبط الجداول.");
+                saveToLocalStorage();
+                try { await window.AdvisorRecordsStore.draft.flush(); showNotification('تم حفظ إعادة التهيئة مع الاحتفاظ بنسخة استرداد سحابية.'); }
+                catch(e) { alert(e.message); }
             }
         }
 
         // تصدير المحفوظات لملف خارجي بصيغة JSON
-        function exportJSON() {
-            saveToLocalStorage(); // الحفظ الفوري أولاً
-            const raw = localStorage.getItem('moajeh_system_database');
+        async function exportJSON() {
+            if (!window.AdvisorRecordsStore?.draft.canEdit()) return;
+            saveToLocalStorage();
+            try { await window.AdvisorRecordsStore.draft.flush(); } catch(e) { alert(e.message); return; }
+            const raw = window.AdvisorRecordsStore.draft.raw();
             if(!raw) {
                 showNotification("⚠️ قاعدة البيانات فارغة بالكامل، لا توجد مدخلات للتصدير حالياً.");
                 return;
@@ -2975,11 +3036,14 @@
             if (!file) return;
 
             const reader = new FileReader();
-            reader.onload = function(e) {
+            reader.onload = async function(e) {
                 try {
+                    if (!window.AdvisorRecordsStore?.draft.canEdit()) throw new Error('انتظر اكتمال استرجاع البيانات.');
                     const data = JSON.parse(e.target.result);
-                    localStorage.setItem('moajeh_system_database', JSON.stringify(data));
-                    loadFromLocalStorage();
+                    if (!data || Array.isArray(data) || typeof data !== 'object') throw new Error('صيغة الملف غير صحيحة.');
+                    loadFromLocalStorage(JSON.stringify(data));
+                    saveToLocalStorage();
+                    await window.AdvisorRecordsStore.draft.flush();
                     showNotification("📤 تم استيراد السجلات وتحديث المنصة بالكامل بنجاح!");
                 } catch (err) {
                     showNotification("❌ فشل الاستيراد، تأكد من صحة وجودة ملف المحفوظات المختار.");
@@ -3224,14 +3288,27 @@
         document.getElementById('system-form').addEventListener('focusout', function() {
             saveToLocalStorage();
         });
+        ['input','change'].forEach(function(type){document.getElementById('system-form').addEventListener(type,function(){
+            if(window.__advisorRecordRestoring||!window.AdvisorRecordsStore?.draft.canEdit())return;
+            window.__advisorUserDirty=true;saveToLocalStorage();
+        });});
 
         // تهيئة التشغيل الأولي للمنصة وقراءة الذاكرة
-        window.onload = function() {
-            buildHijriDropdowns();
-            enhanceAdvisorRecordLayouts(document);
-            loadFromLocalStorage();
-            syncGlobalHeaders();
-            switchTab('home-tab');
+        window.onload = async function() {
+            const ok=await window.AdvisorRecordsStore.draft.initialize(async function(raw){
+                window.__advisorRecordRestoring=(window.__advisorRecordRestoring||0)+1;
+                try {
+                    buildHijriDropdowns();
+                    enhanceAdvisorRecordLayouts(document);
+                    loadFromLocalStorage(raw===undefined?'':raw);
+                    syncGlobalHeaders();
+                    switchTab('home-tab');
+                } finally {window.__advisorRecordRestoring--;}
+            }, window.advisorRenderDraftState);
+            if(ok){
+                window.advisorRecordsReadyResolve();
+                try {await loadAdvisorArchiveEditHandoff();} catch(e){alert(e.message);}
+            }
         }
     </script>
 
@@ -3384,25 +3461,18 @@
   }
 
   async function commitAdvisorCanonicalArchive(saved){
-    var guard=window.PlatformPersistenceGuard,key='student_advisor_records_archive_v2';
-    if(!guard||typeof guard.readExactValues!=='function'||typeof guard.writeExactValues!=='function')throw new Error('محرك أرشيف سجلات الموجه غير متاح');
-    var current=await guard.readExactValues({moduleKey:'student_advisor',scope:'user',keys:[key]});
-    if(!current||!current.ok)throw new Error(current&&current.error||'تعذر قراءة أرشيف سجلات الموجه');
-    var rows=[];try{rows=JSON.parse(current.values&&current.values[key]||'[]');if(!Array.isArray(rows))rows=[]}catch(_){rows=[]}
-    rows=rows.filter(function(r){return String(r&&r.id)!==String(saved.id)});rows.push(saved);
-    var raw=JSON.stringify(rows),written=await guard.writeExactValues({moduleKey:'student_advisor',scope:'user',values:{[key]:raw}});
-    if(!written||written.ok===false)throw new Error(written&&written.error||'تعذر تثبيت السجل في مجلد الأرشيف');
-    var verified=await guard.readExactValues({moduleKey:'student_advisor',scope:'user',keys:[key]});
-    var check=[];try{check=JSON.parse(verified.values&&verified.values[key]||'[]')}catch(_){check=[]}
-    if(!verified.ok||!check.some(function(r){return String(r&&r.id)===String(saved.id)&&String(r&&r.folderId)===String(saved.folderId)}))throw new Error('لم يظهر السجل داخل المجلد المطابق بعد الحفظ');
-    localStorage.setItem(key,JSON.stringify(check));return true;
+    await window.AdvisorRecordsStore.saveRecord(saved);return true;
   }
 
   window.sendCurrentRecordToAdvisorArchive = async function(){
-    var payload = capturePrintableRecord();
-    if(!payload) return;
-
+    if(!window.AdvisorRecordsStore?.draft.canEdit()){alert('انتظر اكتمال استرجاع البيانات أو أعد محاولة الحفظ.');return;}
+    if(window.__advisorArchiveSaving)return;
+    window.__advisorArchiveSaving=true;
     try{
+      saveToLocalStorage();
+      await window.AdvisorRecordsStore.draft.flush();
+      var payload = capturePrintableRecord();
+      if(!payload)return;
       if(window.parent && window.parent !== window && typeof window.parent.saveAdvisorRecordToArchive === 'function'){
         var parentOk=await window.parent.saveAdvisorRecordToArchive(payload); if(parentOk===false) throw new Error('تعذر تأكيد الحفظ السحابي من واجهة القسم');
       }else if(typeof window.saveAdvisorRecordToArchive === 'function'){
@@ -3413,20 +3483,22 @@
         var existing=(cloud||[]).map(function(x){return Object.assign({},x.data||{},x.meta||{});});
         var baseName=String(payload.personName||'بدون اسم').trim()||'بدون اسم';
         var dup=existing.filter(function(r){return String(r.folderId)===String(payload.folderId)&&String(r.baseName||r.studentName)===baseName;}).length+1;
-        var saved={id:Date.now(),folderId:payload.folderId,formId:payload.formId,title:payload.title,baseName:baseName,studentName:baseName,duplicateNo:dup,displayName:dup>1?baseName+' ('+dup+')':baseName,htmlContent:payload.htmlContent,summary:payload.summary,formValues:payload.formValues||[],pdfMode:true,createdAt:new Date().toLocaleString('ar-SA'),createdAtIso:new Date().toISOString()};
+        var editRecordId=sessionStorage.getItem('advisor_record_edit_id');
+        var saved={id:editRecordId?Number(editRecordId):Date.now(),folderId:payload.folderId,formId:payload.formId,title:payload.title,baseName:baseName,studentName:baseName,duplicateNo:dup,displayName:dup>1?baseName+' ('+dup+')':baseName,htmlContent:payload.htmlContent,summary:payload.summary,formValues:payload.formValues||[],pdfMode:true,createdAt:new Date().toLocaleString('ar-SA'),createdAtIso:new Date().toISOString()};
         var ay=localStorage.getItem('school_info_academic_year')||localStorage.getItem('academic_year')||'1448';
         var sem=localStorage.getItem('semester')||localStorage.getItem('current_semester')||'سنوي';
         await commitAdvisorCanonicalArchive(saved);
         try{
           if(!window.PlatformRecordSaveEngine||PlatformRecordSaveEngine.isSystemAdminContext())throw new Error('المحرك الثانوي غير متاح');
-          await PlatformRecordSaveEngine.save({moduleKey:'student_advisor_records',recordType:'advisor_record',recordId:String(saved.id),academicYear:ay,semester:sem,scope:'user',folderId:saved.folderId,title:saved.title,entityId:baseName,entityType:'student',data:saved,createdAt:saved.createdAtIso});
+          var catalogSaved=await PlatformRecordSaveEngine.save({moduleKey:'student_advisor_records',recordType:'advisor_record',recordId:String(saved.id),academicYear:ay,semester:sem,scope:'user',folderId:saved.folderId,title:saved.title,entityId:baseName,entityType:'student',data:saved,createdAt:saved.createdAtIso});if(catalogSaved.verification)await catalogSaved.verification;
         }catch(secondaryError){console.warn('[advisor record secondary catalog]',secondaryError)}
       }
+      sessionStorage.removeItem('advisor_record_edit_id');
       alert('تم حفظ نسخة السجل في الأرشيف مع التحقق السحابي.');
     }catch(e){
       console.error(e);
       alert('تعذر إرسال النسخة إلى الأرشيف: '+String(e&&e.message||e));
-    }
+    }finally{window.__advisorArchiveSaving=false;}
   };
 })();
 </script>
@@ -3546,12 +3618,18 @@
     var box=document.getElementById('advisorCenterStatus'); if(box) box.textContent=msg;
     try{ if(typeof saveToLocalStorage==='function') saveToLocalStorage(); }catch(e){}
   };
-  document.addEventListener('DOMContentLoaded',function(){setTimeout(window.advisorApplyAnalysisContext,450);});
+  document.addEventListener('DOMContentLoaded',function(){
+    if(new URLSearchParams(location.search||'').get('advisor_context')==='analysis'){
+      window.advisorRecordsReadyPromise.then(window.advisorApplyAnalysisContext);
+    }
+  });
 })();
 </script>
 
 <script>
-function returnToAdvisorSection(){
+async function returnToAdvisorSection(){
+  try{if(window.AdvisorRecordsStore?.draft.canEdit()){saveToLocalStorage();await window.AdvisorRecordsStore.draft.flush();}else if(window.AdvisorRecordsStore?.draft.hasPending()){throw new Error('توجد تعديلات غير محفوظة. أعد محاولة الحفظ أولًا.');}}
+  catch(e){alert(e.message);return;}
   try{
     sessionStorage.setItem('student_advisor_direct_dashboard_v1','1');
     try{
@@ -3600,7 +3678,7 @@ function returnToAdvisorSection(){
 <script src="top-ai-center.js"></script>
 <script src="platform-page-navigation.js?v=20260818-nav1"></script>
 
-<script id="CANONICAL_RECORD_MIGRATION_V6_DISABLED">(function(){async function m(){try{const g=window.PlatformPersistenceGuard;if(!g||typeof g.readExactValues!=='function')return;let r=await g.readExactValues({moduleKey:"student_advisor",scope:'user',keys:["student_advisor_records_archive_v2"]});let raw=r.ok?r.values["student_advisor_records_archive_v2"]:undefined;if(raw===undefined){const old=await g.readExactValues({moduleKey:"student_advisor",scope:'user',keys:["advisor_records_archive_v1"]});raw=old.ok&&old.values["advisor_records_archive_v1"]!==undefined?old.values["advisor_records_archive_v1"]:'[]';if(raw!=='[]')await g.writeExactValues({moduleKey:"student_advisor",scope:'user',values:{["student_advisor_records_archive_v2"]:raw}});}g.setLocalSilently("student_advisor_records_archive_v2",raw||'[]');}catch(e){console.error('[record V6 migrate]',e)}}if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',m,{once:true});else m();})();</script>
+
 
 <script src="platform-record-save-engine.js?v=20260830-records-final-v3"></script>
 </body>

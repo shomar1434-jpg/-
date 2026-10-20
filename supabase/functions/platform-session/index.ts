@@ -1,3 +1,4 @@
+import {hasAnySchoolMembership} from '../_shared/school-role-membership.ts';
 import {handlePasswordRecovery,legacyRecoveryGate} from './password-recovery.ts';
 import {loginUpstreamFetch,loginServiceFailure} from '../_shared/login-upstream.ts';
 import { createClient } from 'npm:@supabase/supabase-js@2';
@@ -154,8 +155,12 @@ const membershipsForIdentity = async (admin: any, session: any) => {
     } catch(_) {}
   }
   const rows: any[] = [];
+  const explicitSchoolKeys=new Set<string>();
   const add = (items:any[], source:'user_id'|'email') => (items||[]).forEach((x:any)=>{
-    if(!x || !activeStatus(x.status)) return;
+    if(!x)return;
+    if(source==='email'&&email&&lower(x.email||x.microsoft_email||'')!==email)return;
+    explicitSchoolKeys.add(String(x.school_id));
+    if(!activeStatus(x.status))return;
     const row={...x,__identityMatch:source};
     // An e-mail match is accepted only when the membership itself carries the
     // exact verified identity e-mail. This repairs legacy memberships whose
@@ -163,7 +168,9 @@ const membershipsForIdentity = async (admin: any, session: any) => {
     if(source==='email' && email && lower(x.email||x.microsoft_email||'')!==email) return;
     rows.push(row);
   });
-  try { const q=await admin.from('school_members').select('*').eq('user_id',session.user_id); if(!q.error)add(q.data,'user_id'); } catch(_){}
+  const directMemberships=await admin.from('school_members').select('*').eq('user_id',session.user_id);
+  if(directMemberships.error)throw new Error('MEMBERSHIP_LOOKUP_FAILED');
+  add(directMemberships.data,'user_id');
   if(email){
     try { const q=await admin.from('school_members').select('*').eq('email',email); if(!q.error)add(q.data,'email'); } catch(_){}
     try { const q=await admin.from('school_members').select('*').eq('microsoft_email',email); if(!q.error)add(q.data,'email'); } catch(_){}
@@ -181,7 +188,7 @@ const membershipsForIdentity = async (admin: any, session: any) => {
       if(!q.error)(q.data||[]).forEach((u:any)=>{
         if(!activeStatus(u.status)||!u.school_id)return;
         const k=`${u.school_id}|${canonicalRole(u.role)}`;
-        if(!byKey.has(k))byKey.set(k,{id:`user:${u.id}`,school_id:u.school_id,user_id:session.user_id,email,role:u.role,status:u.status,__userRow:u,__identityMatch:'email'});
+        if(!byKey.has(k)&&!explicitSchoolKeys.has(String(u.school_id)))byKey.set(k,{id:`user:${u.id}`,school_id:u.school_id,user_id:session.user_id,email,role:u.role,status:u.status,__userRow:u,__identityMatch:'email'});
       });
     } catch(_){}
   }
@@ -721,7 +728,9 @@ Deno.serve(async (request) => {
     if(requestedLoginRole&&!selectedMembership) return json({error:'الحساب لا يملك الدور المطلوب في هذه المدرسة',code:'LOGIN_ROLE_NOT_ALLOWED',details:'LD401',requestId},403);
     if(!selectedMembership&&activeMemberships.length>1) return json({error:'للحساب أكثر من دور في المدرسة. اختر الدور المطلوب قبل الدخول.',code:'ROLE_SELECTION_REQUIRED',details:'LD402',roles:activeMemberships.map((m:any)=>text(m.role)),requestId},409);
     if(!selectedMembership&&activeMemberships.length===0){
+      if(membershipsQ.error)return json({error:'تعذر التحقق من عضوية المدرسة. أعد المحاولة لاحقًا.',code:'MEMBERSHIP_LOOKUP_FAILED',requestId},503);
       const legacyRole=text(user.role||'member');
+      if(hasAnySchoolMembership(membershipsQ.data||[],String(school.id),String(user.id)))return json({error:'عضوية حسابك في هذه المدرسة غير مفعلة. اطلب من مدير المدرسة إعادة تفعيل الحساب.',code:'MEMBERSHIP_INACTIVE',details:'LD403',requestId},403);
       const sameSchool=String(user.school_id||school.id)===String(school.id);
       const managerLegacy=canonicalRole(legacyRole)==='manager'&&lower(school.manager_email||'')===normalizedLogin;
       if(!sameSchool&&!managerLegacy)return json({error:'عضوية المستخدم في المدرسة غير فعالة',code:'MEMBERSHIP_INACTIVE',details:'LD403',requestId},403);
@@ -786,3 +795,4 @@ Deno.serve(async (request) => {
     return json(failure.body,failure.status);
   }
 });
+

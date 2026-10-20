@@ -659,7 +659,7 @@
     const endpoint=(SUPABASE_URL||localStorage.getItem('smartSchoolSupabaseUrl')||'https://cijhgvbtrvmmlcssgxht.supabase.co').replace(/\/$/,'')+'/functions/v1/platform-directory';
     const headers={'content-type':'application/json','apikey':SUPABASE_KEY||localStorage.getItem('smartSchoolSupabaseAnonKey')||''};
     if(requiresSession){if(!window.PlatformCloudSession)throw new Error('جلسة المنصة غير متاحة');await PlatformCloudSession.ensure();headers['x-platform-session']=PlatformCloudSession.token()}
-    const r=await fetch(endpoint,{method:'POST',headers,body:JSON.stringify({action,...payload})});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||d.details||'تعذر تنفيذ العملية السحابية');return d;
+    const r=await fetch(endpoint,{method:'POST',headers,body:JSON.stringify({action,...payload})});const d=await r.json().catch(()=>({}));if(!r.ok){const error=new Error(d.error||d.details||'تعذر تنفيذ العملية السحابية');Object.assign(error,{code:d.code||d.error||'',status:r.status,requestId:d.requestId||'',retryable:d.retryable===true});throw error;}return d;
   }
   async function safeResolveSchool(ref){
     const x=typeof ref==='object'?ref:{schoolId:ref};const d=await platformDirectoryCall('inspect-school',{schoolId:x.schoolId||x.id||'',schoolCode:x.schoolCode||x.school_code||'',registrationCode:x.registrationCode||x.registration_code||''},false);return normalizeSchool(d.school||null);

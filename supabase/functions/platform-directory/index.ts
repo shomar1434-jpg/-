@@ -1,3 +1,4 @@
+import {canonicalSchoolRole,hasAnySchoolMembership,hasActiveSchoolRole,statusChangeMemberships} from '../_shared/school-role-membership.ts';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import {loginUpstreamFetch,loginServiceFailure} from '../_shared/login-upstream.ts';
 const cors={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization,x-client-info,apikey,content-type,x-platform-session','Access-Control-Allow-Methods':'POST,OPTIONS'};
@@ -135,7 +136,15 @@ Deno.serve(async(req)=>{
 
   const raw=t(req.headers.get('x-platform-session'),600);if(!raw)return json({error:'SESSION_MISSING',requestId},401);const h=await sha256(raw),now=new Date().toISOString();const ss=await sb.from('platform_sessions').select('*').eq('session_token_hash',h).eq('status','active').gt('expires_at',now).maybeSingle();if(ss.error)throw ss.error;const s:any=ss.data;if(!s)return json({error:'SESSION_INVALID',requestId},401);
   const schoolId=String(s.school_id),userId=String(s.user_id),role=low(s.role),isManager=managers.has(role),isAgent=agents.has(role);
-  const membership=await sb.from('school_members').select('*').eq('school_id',schoolId).eq('user_id',userId).eq('status','active');if(membership.error)throw membership.error;const roles=(membership.data||[]).map((x:any)=>low(x.role));if(!roles.includes(role)&&!isManager)return json({error:'MEMBERSHIP_ROLE_MISMATCH',requestId},403);
+  const membership=await sb.from('school_members').select('*').eq('school_id',schoolId).eq('user_id',userId);if(membership.error)throw membership.error;
+  if(!hasActiveSchoolRole(membership.data||[],schoolId,userId,role)&&!isManager){
+   let legacyAllowed=false;
+   if(!hasAnySchoolMembership(membership.data||[],schoolId,userId)){
+    const legacy=await sb.from('users').select('id,school_id,role,status,active').eq('id',userId).maybeSingle();if(legacy.error)throw legacy.error;
+    const u=legacy.data;legacyAllowed=!!u&&String(u.school_id)===schoolId&&canonicalSchoolRole(u.role)===canonicalSchoolRole(role)&&u.status==='active'&&u.active===true;
+   }
+   if(!legacyAllowed)return json({error:'عضوية حساب المسؤول في هذه المدرسة غير مفعلة أو لا تطابق دوره. يجب إعادة تفعيل الحساب من إدارة المستخدمين بواسطة مدير المدرسة.',code:'MEMBERSHIP_ROLE_MISMATCH',requestId},403);
+  }
   const schoolQ=await sb.from('schools').select('id,school_name,school_code,status,school_edition').eq('id',schoolId).maybeSingle();if(schoolQ.error)throw schoolQ.error;if(!schoolQ.data)return json({error:'SCHOOL_NOT_FOUND'},404);
   const ownUser=async()=>{const q=await sb.from('users').select('id,full_name,email,role,status,active').eq('id',userId).maybeSingle();if(q.error)throw q.error;return q.data};
   const supervisorOwns=async(target:any)=>{
@@ -184,9 +193,15 @@ Deno.serve(async(req)=>{
   }
   if(action==='list-users'){
    if(!isManager)return json({error:'MANAGER_REQUIRED'},403);
-   const [mq,uq]=await Promise.all([sb.from('school_members').select('*').eq('school_id',schoolId).neq('status','deleted').order('created_at'),sb.from('users').select('id,full_name,email,role,status,active,school_id,mobile_number,mobile_verified').eq('school_id',schoolId).neq('status','deleted').order('created_at')]);if(mq.error)throw mq.error;if(uq.error)throw uq.error;
-   const memberships:any[]=[...(mq.data||[])],byKey=new Set(memberships.map((m:any)=>`${String(m.user_id||'')}|${low(m.role)}`));
-   for(const u of uq.data||[]){const k=`${String(u.id||'')}|${low(u.role)}`;if(!byKey.has(k)){memberships.push({id:`legacy:${u.id}`,school_id:schoolId,user_id:u.id,email:u.email,role:u.role,status:u.status||'active',role_label:null,supervisor_user_id:null,legacy_user_row:true});byKey.add(k)}}
+   const [mq,uq]=await Promise.all([sb.from('school_members').select('*').eq('school_id',schoolId).order('created_at'),sb.from('users').select('id,full_name,email,role,status,active,school_id,mobile_number,mobile_verified').eq('school_id',schoolId).neq('status','deleted').order('created_at')]);if(mq.error)throw mq.error;if(uq.error)throw uq.error;
+   const localUsers=new Map((uq.data||[]).map((u:any)=>[String(u.id),u]));
+   const memberships:any[]=(mq.data||[]).flatMap((m:any)=>{
+    if(low(m.status)!=='deleted')return [m];
+    const u:any=localUsers.get(String(m.user_id));
+    if(u&&u.status==='active'&&u.active===true&&canonicalSchoolRole(u.role)===canonicalSchoolRole(m.role))return [{...m,status:'disabled',stored_membership_status:'deleted',needs_membership_reactivation:true}];
+    return [];
+   }),byKey=new Set((mq.data||[]).map((m:any)=>`${String(m.user_id||'')}|${canonicalSchoolRole(m.role)}`));
+   for(const u of uq.data||[]){const k=`${String(u.id||'')}|${canonicalSchoolRole(u.role)}`;if(!byKey.has(k)){memberships.push({id:`legacy:${u.id}`,school_id:schoolId,user_id:u.id,email:u.email,role:u.role,status:u.status||'active',role_label:null,supervisor_user_id:null,legacy_user_row:true});byKey.add(k)}}
    const ids=[...new Set(memberships.map((x:any)=>x.user_id).filter(Boolean))];let users:any[]=[];if(ids.length){const all=await sb.from('users').select('id,full_name,email,role,status,active,school_id,mobile_number,mobile_verified').in('id',ids);if(all.error)throw all.error;users=all.data||[]}
    return json({ok:true,memberships,users,school:schoolQ.data,requestId});
   }
@@ -194,10 +209,10 @@ Deno.serve(async(req)=>{
    if(!isManager&&!isAgent)return json({error:'SUPERVISOR_REQUIRED',requestId},403);
    const requestedRole=low(body.role||'teacher');
    if(requestedRole!=='teacher')return json({error:'FOLLOW_ROLE_NOT_ALLOWED',requestId},400);
-   const mq=await sb.from('school_members').select('id,school_id,user_id,email,role,status,role_label').eq('school_id',schoolId).eq('role','teacher').neq('status','deleted').order('created_at');
+   const mq=await sb.from('school_members').select('id,school_id,user_id,email,role,status,role_label').eq('school_id',schoolId).eq('role','teacher').order('created_at');
    if(mq.error)throw mq.error;
-   const memberships:any[]=[...(mq.data||[])];
-   const memberIds=new Set(memberships.map((m:any)=>String(m.user_id||'')).filter(Boolean));
+   const memberships:any[]=(mq.data||[]).filter((m:any)=>low(m.status)!=='deleted');
+   const memberIds=new Set((mq.data||[]).map((m:any)=>String(m.user_id||'')).filter(Boolean));
    const legacyQ=await sb.from('users').select('id,full_name,email,role,status,active,school_id').eq('school_id',schoolId).eq('role','teacher').neq('status','deleted').order('created_at');
    if(legacyQ.error)throw legacyQ.error;
    for(const u of legacyQ.data||[]){
@@ -255,20 +270,22 @@ Deno.serve(async(req)=>{
    }
    if(action==='set-user-status'){
     const target=t(body.userId,100),status=low(body.status);if(!target||!['pending','active','disabled'].includes(status))return json({error:'INVALID_INPUT'},400);const targetUser=await belongs(target);if(!targetUser)return json({error:'TARGET_USER_OUTSIDE_SCHOOL'},403);if(['owner','manager'].includes(low(targetUser.role))&&target!==userId)return json({error:'PROTECTED_ACCOUNT'},403);
-    const beforeM=await sb.from('school_members').select('id,status,role,email').eq('school_id',schoolId).eq('user_id',target).neq('status','deleted');if(beforeM.error)throw beforeM.error;
-    let memberships:any[]=[...(beforeM.data||[])],createdMembershipId='';
+    const beforeM=await sb.from('school_members').select('id,school_id,user_id,status,role,email').eq('school_id',schoolId).eq('user_id',target);if(beforeM.error)throw beforeM.error;
+    let memberships:any[]=statusChangeMemberships(beforeM.data||[],targetUser,schoolId,status),createdMembershipId='';
+    if(!memberships.length&&(beforeM.data||[]).length)return json({error:'لا يمكن تغيير عضوية ملغاة دون طلب إعادة تفعيل صريح لحساب المدرسة نفسه.',code:'MEMBERSHIP_REACTIVATION_REQUIRED',requestId},409);
     if(!memberships.length){
       if(String(targetUser.school_id||'')!==schoolId)return json({error:'TARGET_USER_OUTSIDE_SCHOOL'},403);
       const mi=await sb.from('school_members').insert({school_id:schoolId,user_id:target,email:targetUser.email,role:targetUser.role,status:targetUser.status||'pending'}).select('*').single();if(mi.error)throw mi.error;memberships=[mi.data];createdMembershipId=String(mi.data.id||'');
     }
-    const mq=await sb.from('school_members').update({status,updated_at:now}).eq('school_id',schoolId).eq('user_id',target).neq('status','deleted').select('*');if(mq.error)throw mq.error;
+    const membershipIds=memberships.map((m:any)=>String(m.id));
+    const mq=await sb.from('school_members').update({status,updated_at:now}).eq('school_id',schoolId).eq('user_id',target).in('id',membershipIds).select('*');if(mq.error)throw mq.error;
     const uu=await sb.from('users').update({status,active:status==='active',updated_at:now}).eq('id',target).select('id,status,active,school_id').maybeSingle();
     if(uu.error||!uu.data){
       for(const m of memberships){if(createdMembershipId&&String(m.id)===createdMembershipId)await sb.from('school_members').delete().eq('id',m.id);else await sb.from('school_members').update({status:m.status,updated_at:now}).eq('id',m.id)}
       if(uu.error)throw uu.error;return json({error:'USER_STATUS_UPDATE_NOT_CONFIRMED',requestId},500);
     }
-    const verifyM=await sb.from('school_members').select('id,status').eq('school_id',schoolId).eq('user_id',target).neq('status','deleted');if(verifyM.error)throw verifyM.error;
-    const membershipOk=(verifyM.data||[]).length>0&&(verifyM.data||[]).every((m:any)=>low(m.status)===status);const userOk=low(uu.data.status)===status&&Boolean(uu.data.active)===(status==='active');
+    const verifyM=await sb.from('school_members').select('id,status').eq('school_id',schoolId).eq('user_id',target).in('id',membershipIds);if(verifyM.error)throw verifyM.error;
+    const membershipOk=(verifyM.data||[]).length===membershipIds.length&&(verifyM.data||[]).every((m:any)=>low(m.status)===status);const userOk=low(uu.data.status)===status&&Boolean(uu.data.active)===(status==='active');
     if(!membershipOk||!userOk)return json({error:'ACCOUNT_STATUS_SYNC_FAILED',requestId},500);
     return json({ok:true,userId:target,schoolId,status,memberships:verifyM.data||[],requestId});
    }
@@ -288,3 +305,4 @@ Deno.serve(async(req)=>{
   return json({error:'ACTION_UNSUPPORTED',requestId},400);
  }catch(e){console.error('[platform-directory]',requestId,e);const failure=loginServiceFailure(e,requestId);return json(failure.body,failure.status)}
 });
+

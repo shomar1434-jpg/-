@@ -1,3 +1,4 @@
+import {canonicalSchoolRole,hasAnySchoolMembership,hasActiveSchoolRole} from '../_shared/school-role-membership.ts';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
 const cors={
@@ -159,6 +160,16 @@ Deno.serve(async(req)=>{
     const requestedOwnerKey=scope==='school'?'school':String(s.user_id||'');
     const ownerKey=requestedOwnerKey;
     if(!moduleKey&&action!=='health') return json({error:'moduleKey مطلوب',code:'STATE_MODULE_REQUIRED',requestId},400);
+    if(isAgent&&['deputy_weekly_followup','weekly_teacher_work'].includes(moduleKey)){
+      const mq=await sb.from('school_members').select('school_id,user_id,role,status').eq('school_id',s.school_id).eq('user_id',s.user_id);if(mq.error)throw mq.error;
+      let allowed=hasActiveSchoolRole(mq.data||[],String(s.school_id),String(s.user_id),sessionRole);
+      if(!allowed&&!hasAnySchoolMembership(mq.data||[],String(s.school_id),String(s.user_id))){
+        const uq=await sb.from('users').select('id,school_id,role,status,active').eq('id',s.user_id).maybeSingle();if(uq.error)throw uq.error;
+        const u=uq.data;allowed=!!u&&String(u.school_id)===String(s.school_id)&&canonicalSchoolRole(u.role)===canonicalSchoolRole(sessionRole)&&u.status==='active'&&u.active===true;
+      }
+      if(!allowed)return json({error:'عضوية حساب المسؤول في المدرسة غير مفعلة. يجب إعادة تفعيل الحساب من إدارة المستخدمين بواسطة المدير.',code:'MEMBERSHIP_ROLE_MISMATCH',requestId},403);
+    }
+
 
     if(action==='health') return json({ok:true,version:'1.11.0-RL232-operational-plan-canonical-read',schoolId:s.school_id,userId:s.user_id,role:s.role});
 
@@ -705,4 +716,5 @@ Deno.serve(async(req)=>{
     return json({error:e instanceof Error?e.message:String(e),code:'STATE_FATAL_ERROR',requestId},500);
   }
 });
+
 

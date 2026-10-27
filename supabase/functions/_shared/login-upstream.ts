@@ -1,5 +1,5 @@
-// RL243: one bounded budget for a login request; retry only safe reads.
-export function loginUpstreamFetch(budgetMs=18000, transport:typeof fetch=fetch){
+// RL250: shared 45s login budget; tolerate slow upstreams without replaying writes.
+export function loginUpstreamFetch(budgetMs=45000, transport:typeof fetch=fetch){
  const deadline=Date.now()+budgetMs;
  return async (input:RequestInfo|URL, init?:RequestInit):Promise<Response>=>{
   const method=String(init?.method||(input instanceof Request?input.method:'GET')).toUpperCase();
@@ -8,7 +8,7 @@ export function loginUpstreamFetch(budgetMs=18000, transport:typeof fetch=fetch)
    const remaining=deadline-Date.now();
    if(remaining<=0)throw new DOMException('Login upstream deadline exceeded','TimeoutError');
    const controller=new AbortController();
-   const timer=setTimeout(()=>controller.abort(),Math.min(6000,remaining));
+   const timer=setTimeout(()=>controller.abort(),Math.min(method==='GET'?15000:20000,remaining));
    const abort=()=>controller.abort();
    originalSignal?.addEventListener('abort',abort,{once:true});
    if(originalSignal?.aborted)controller.abort();
@@ -31,8 +31,8 @@ export function loginUpstreamFetch(budgetMs=18000, transport:typeof fetch=fetch)
  };
 }
 export function loginServiceFailure(error:any,requestId:string){
- const message=String(error?.message||error||'');
- const transient=Number(error?.status)>=500||['AbortError','TimeoutError','AuthRetryableFetchError'].includes(error?.name)||['PGRST002','PGRST001','PGRST000'].includes(error?.code)||/timeout|timed out|fetch failed|failed to fetch|network|schema cache|<!doctype|<html/i.test(message);
+ const message=[error?.message,error?.details,error?.hint,error?.cause?.message].filter(v=>typeof v==='string').join(' ')||String(error||'');
+ const transient=Number(error?.status)>=500||['AbortError','TimeoutError','AuthRetryableFetchError'].includes(error?.name)||['PGRST002','PGRST001','PGRST000'].includes(error?.code)||/AbortError|TimeoutError|signal.{0,40}abort|request.{0,40}abort|timeout|timed out|fetch failed|failed to fetch|network|schema cache|<!doctype|<html/i.test(message);
  return {status:transient?503:500,body:{
   error:transient?'خدمة التحقق السحابية غير متاحة مؤقتًا. انتظر قليلًا ثم أعد المحاولة من رابط المدرسة نفسه.':'تعذر إكمال التحقق من الحساب. تواصل مع إدارة المنصة مع رمز التشخيص.',
   code:transient?'SESSION_SERVICE_UNAVAILABLE':'SESSION_FATAL_ERROR',retryable:transient,requestId

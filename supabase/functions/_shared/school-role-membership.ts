@@ -25,3 +25,4 @@ export function statusChangeMemberships(rows:any[],identity:any,schoolId:string,
  if(previous.length>1)throw new Error('MEMBERSHIP_REACTIVATION_AMBIGUOUS');
  return previous;
 }
+

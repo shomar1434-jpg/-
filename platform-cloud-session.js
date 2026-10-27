@@ -260,8 +260,8 @@
     if(openPromise)return openPromise;
     openPromise=(async()=>{
     const controller=new AbortController();
-    const timeout=setTimeout(()=>controller.abort(),25000);
-    let response;
+    const timeout=setTimeout(()=>controller.abort(),60000);
+    let response,payload;
     try{
       response = await fetch(`${url()}/functions/v1/platform-session`, {
         method: 'POST',
@@ -272,6 +272,7 @@
         body: JSON.stringify({ login, password, schoolId, role: requestedRole || undefined }),
         signal:controller.signal,
       });
+      payload = await response.json().catch(error=>{if(controller.signal.aborted)throw error;return {}});
     }catch(error){
       if(error?.name==='AbortError'){
         const timeoutError=new Error('انتهت مهلة إنشاء جلسة المدرسة. حاول مرة أخرى.');
@@ -280,8 +281,6 @@
       }
       throw error;
     }finally{clearTimeout(timeout)}
-
-    const payload = await response.json().catch(() => ({}));
 
     if (!response.ok) {
       // RL243: old servers may serialize a database error as an object or HTML.

@@ -333,7 +333,7 @@ Deno.serve(async (request) => {
         .limit(1)
         .maybeSingle();
       if (!result.error) school = result.data;
-      else console.warn('[platform-session]', requestId, 'school_uuid_lookup', result.error);
+      else throw result.error; // A failed read is not evidence that the school is missing.
     } else {
       const schoolsResult = await admin.from('schools').select('*').limit(1000);
       if (schoolsResult.error) {
@@ -384,6 +384,7 @@ Deno.serve(async (request) => {
         email: normalizedLogin,
         password,
       });
+      if (authResult.error && loginServiceFailure(authResult.error,requestId).body.retryable) throw authResult.error;
       if (!authResult.error && authResult.data?.user) authUser = authResult.data.user;
     }
 

@@ -1127,14 +1127,15 @@ function syncPlatformSettingsToReadiness(options={}){
 async function loadReadinessFromCloud(){
  const schoolId=currentSchoolId();
  const bridge=window.SmartSchoolSupabase;
- const sb=bridge&&bridge.getClient?bridge.getClient():null;
+ const secure=bridge&&typeof bridge.secureOpsCall==="function";
  if(!schoolId){setCloudStatus("error","لا يوجد معرف مدرسة","تعذر تحديد school_id من جلسة المنصة الحالية");return false}
- if(!sb){setCloudStatus("local","حفظ محلي مؤقت","تعذر تهيئة اتصال Supabase");return false}
+ if(!secure){setCloudStatus("local","حفظ محلي مؤقت","تعذر تهيئة الاتصال السحابي");return false}
  setCloudStatus("loading","جارٍ تحميل خطة المدرسة");
  try{
   const year=Number(state.settings?.year||1448);
-  const {data,error}=await sb.from(CLOUD_TABLE).select("id,readiness_data,updated_at").eq("school_id",schoolId).eq("academic_year",year).eq("semester","first").maybeSingle();
-  if(error)throw error;
+  // SEC-20261105: القراءة عبر الدالة الخادمية؛ المدرسة تُحدَّد من جلسة المنصة لا من المتصفح.
+  const res=await bridge.secureOpsCall("readiness-load",{academicYear:year,semester:"first"});
+  const data=res&&res.plan;
   if(data&&data.readiness_data&&typeof data.readiness_data==="object"){
    state=data.readiness_data;
    cloudPlanId=data.id||"";
@@ -1161,24 +1162,15 @@ function scheduleCloudSave(){
 async function persistReadinessToCloud(forceCreate){
  const schoolId=currentSchoolId();
  const bridge=window.SmartSchoolSupabase;
- const sb=bridge&&bridge.getClient?bridge.getClient():null;
- if(!schoolId||!sb){setCloudStatus("local","تم الحفظ محليًا فقط");return false}
+ const secure=bridge&&typeof bridge.secureOpsCall==="function";
+ if(!schoolId||!secure){setCloudStatus("local","تم الحفظ محليًا فقط");return false}
  if(cloudSaveInFlight){cloudSaveQueued=true;return false}
  cloudSaveInFlight=true;
  setCloudStatus("saving","جارٍ الحفظ السحابي");
  try{
-  const userId=currentPublicUserId();
-  const payload={
-   school_id:schoolId,
-   academic_year:Number(state.settings.year||1448),
-   semester:"first",
-   status:"active",
-   readiness_data:state,
-   updated_at:new Date().toISOString()
-  };
-  if(userId){payload.updated_by=userId;if(forceCreate||!cloudPlanId)payload.created_by=userId}
-  const {data,error}=await sb.from(CLOUD_TABLE).upsert(payload,{onConflict:"school_id,academic_year,semester"}).select("id,updated_at").single();
-  if(error)throw error;
+  // SEC-20261105: الحفظ عبر الدالة الخادمية؛ المستخدم والمدرسة من الجلسة الموثقة.
+  const res=await bridge.secureOpsCall("readiness-save",{academicYear:Number(state.settings.year||1448),semester:"first",readinessData:state});
+  const data=res&&res.plan;
   cloudPlanId=data?.id||cloudPlanId;
   cloudReady=true;
   setCloudStatus("saved","تم الحفظ سحابيًا",data?.updated_at?"آخر حفظ: "+new Date(data.updated_at).toLocaleString("ar-SA"):"");

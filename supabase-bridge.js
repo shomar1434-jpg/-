@@ -604,20 +604,28 @@
   }
 
 
+  // SEC-20261105 — server-authoritative operations: the school and the acting user
+  // come from the verified platform session, never from browser-supplied ids.
+  async function secureOpsCall(action,payload={}){
+    if(!window.PlatformCloudSession)throw new Error('جلسة المنصة غير متاحة');
+    await PlatformCloudSession.ensure();
+    const endpoint=(SUPABASE_URL||localStorage.getItem('smartSchoolSupabaseUrl')||'https://cijhgvbtrvmmlcssgxht.supabase.co').replace(/\/$/,'')+'/functions/v1/school-secure-ops';
+    const r=await fetch(endpoint,{method:'POST',headers:{'content-type':'application/json','apikey':SUPABASE_KEY||localStorage.getItem('smartSchoolSupabaseAnonKey')||'','x-platform-session':PlatformCloudSession.token()},body:JSON.stringify({action,...payload})});
+    const d=await r.json().catch(()=>({}));
+    if(!r.ok){const error=new Error(d.error||d.details||'تعذر تنفيذ العملية السحابية');Object.assign(error,{code:d.code||d.error||'',status:r.status,requestId:d.requestId||''});throw error;}
+    return d;
+  }
   async function registerExternalAccess(payload){
-    const sb=getClient(); if(!sb) throw new Error('Supabase غير جاهز');
-    const {data,error}=await sb.rpc('register_school_external_access',{
-      p_token:String(payload.token||''),
-      p_school_id:payload.school_id||payload.schoolId,
-      p_access_type:payload.access_type||payload.accessType,
-      p_created_by:payload.created_by||payload.createdBy,
-      p_visit_number:payload.visit_number||payload.visitNumber||null,
-      p_permissions:payload.permissions||{},
-      p_metadata:payload.metadata||{},
-      p_status:payload.status||'active',
-      p_expires_at:payload.expires_at||payload.expiresAt||null
+    const d=await secureOpsCall('external-access-register',{
+      token:String(payload.token||''),
+      accessType:payload.access_type||payload.accessType,
+      visitNumber:payload.visit_number||payload.visitNumber||null,
+      permissions:payload.permissions||{},
+      metadata:payload.metadata||{},
+      status:payload.status||'active',
+      expiresAt:payload.expires_at||payload.expiresAt||null
     });
-    if(error) throw explainSupabaseError(error); return data;
+    return d.id;
   }
   async function validateExternalAccess(token,accessType){
     const sb=getClient(); if(!sb) throw new Error('Supabase غير جاهز');
@@ -625,11 +633,8 @@
     if(error) throw explainSupabaseError(error); return Array.isArray(data)?(data[0]||null):data;
   }
   async function revokeExternalAccess(payload){
-    const sb=getClient(); if(!sb) throw new Error('Supabase غير جاهز');
-    const {data,error}=await sb.rpc('revoke_school_external_access',{
-      p_token:String(payload.token||''),p_school_id:payload.school_id||payload.schoolId,p_revoked_by:payload.revoked_by||payload.revokedBy
-    });
-    if(error) throw explainSupabaseError(error); return !!data;
+    const d=await secureOpsCall('external-access-revoke',{token:String(payload.token||'')});
+    return !!d.revoked;
   }
   async function listExternalVisitUsers(token){
     const sb=getClient(); if(!sb) throw new Error('Supabase غير جاهز');
@@ -688,6 +693,7 @@
   window.SmartSchoolSupabase = {
     getClient,
     platformDirectoryCall,
+    secureOpsCall,
     appRoleToDb,
     dbRoleToApp,
     normalizeSchool,

@@ -1,0 +1,933 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>بناء البرامج ومتابعة أثرها</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Noto+Kufi+Arabic:wght@600;700&display=swap">
+<style>
+/* التخطيط: شريط أدوات يختار النموذج والبرنامج، ولوحة بناء برنامج جديد تربطه بالمؤشر الأنسب، ثم ورقة A4 أفقية تُولَّد من البرنامج المختار */
+:root{
+  --bg:#eef2f0; --panel:#ffffff; --panel-2:#f4f7f6; --ink:#16231f; --ink-2:#44564f; --muted:#6c7d77;
+  --line:#d7e0dc; --accent:#0f6a5c; --accent-ink:#ffffff; --accent-soft:#dcefe9; --gold:#a8792a; --warn-soft:#fbf0dc; --bad:#b2362c;
+  --f-head:'Noto Kufi Arabic','IBM Plex Sans Arabic',Tahoma,sans-serif;
+  --f-body:'IBM Plex Sans Arabic','Segoe UI',Tahoma,sans-serif;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --bg:#0c1513; --panel:#13201d; --panel-2:#182825; --ink:#e3ece9; --ink-2:#b5c6c0; --muted:#8aa099;
+  --line:#263833; --accent:#4fbfa8; --accent-ink:#04201a; --accent-soft:#163b33; --gold:#d9ad5f; --warn-soft:#33270f; --bad:#f08a80; color-scheme:dark } }
+:root[data-theme="dark"]{
+  --bg:#0c1513; --panel:#13201d; --panel-2:#182825; --ink:#e3ece9; --ink-2:#b5c6c0; --muted:#8aa099;
+  --line:#263833; --accent:#4fbfa8; --accent-ink:#04201a; --accent-soft:#163b33; --gold:#d9ad5f; --warn-soft:#33270f; --bad:#f08a80; color-scheme:dark }
+
+*{box-sizing:border-box}
+html{direction:rtl}
+body{background:var(--bg);color:var(--ink);font:15px/1.7 var(--f-body);margin:0}
+h1,h2,h3{font-family:var(--f-head);margin:0;text-wrap:balance}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+.top{background:var(--panel);border-bottom:1px solid var(--line)}
+.top-in{max-width:1180px;margin:0 auto;padding-block:10px;padding-inline:16px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.mark{width:38px;height:38px;border-radius:10px;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;font:700 15px var(--f-head);flex:none}
+.top h1{font-size:17px}
+.top p{margin:0;font-size:12.5px;color:var(--muted)}
+.top .grow{flex:1;min-width:180px}
+
+.wrap{max-width:1180px;margin:0 auto;padding-block:18px 60px;padding-inline:16px;display:grid;gap:14px}
+.tools{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:grid;gap:10px;box-shadow:0 10px 24px -20px rgb(0 0 0 / .5)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.seg{display:inline-flex;background:var(--panel-2);border:1px solid var(--line);border-radius:12px;padding:3px;gap:2px;flex-wrap:wrap}
+.seg button{border:0;background:transparent;padding:7px 14px;border-radius:9px;font-weight:600;font-size:13.5px;color:var(--muted);cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
+.pick{display:flex;align-items:center;gap:8px;flex:1;min-width:240px}
+.pick label{font-size:13px;font-weight:600;color:var(--muted);white-space:nowrap}
+.pick select{flex:1;min-width:0;border:1.5px solid var(--accent);background:var(--panel);border-radius:10px;padding:8px 10px;font-size:15px;font-weight:600}
+.btn{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line);background:var(--panel);border-radius:10px;padding:8px 14px;font-weight:600;font-size:13.5px;cursor:pointer;color:var(--ink)}
+.btn:hover{border-color:var(--accent)}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.add{border-color:var(--accent);color:var(--accent)}
+.btn[disabled]{opacity:.5;cursor:not-allowed}
+.btn.warn{color:var(--gold)}
+.btn.del{color:var(--bad)}
+.btn.sm{padding:5px 10px;font-size:12.5px}
+.spacer{flex:1}
+.info{display:flex;gap:8px;flex-wrap:wrap;font-size:12.5px}
+.chip{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);background:var(--panel-2);border-radius:999px;padding:2px 10px;color:var(--ink-2)}
+.chip b{color:var(--ink);font-weight:600}
+.autolink{margin-top:10px;border:1px solid var(--line);border-radius:12px;background:var(--panel-2);padding:10px;max-height:460px;overflow:auto}.autolink table{width:100%;border-collapse:collapse;font-size:13px}.autolink th,.autolink td{border-bottom:1px solid var(--line);padding:6px;text-align:right;vertical-align:top}.autolink select{width:100%;font-size:12px}.autolink .fit{font-size:11px}.autolink .hij{display:block;margin-top:2px}
+.chip.bad{background:var(--warn-soft);border-color:var(--gold);color:var(--ink)}
+.msg{font-size:13px;color:var(--muted);margin:0}
+.msg:empty{display:none}
+
+/* لوحة بناء برنامج */
+.builder{background:var(--panel);border:1.5px solid var(--accent);border-radius:16px;padding:16px;display:grid;gap:14px}
+.builder h2{font-size:16px}
+.builder .sub{font-size:13px;color:var(--muted);margin:2px 0 0}
+.bgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.fld{display:grid;gap:4px;font-size:12.5px;color:var(--muted);font-weight:600;min-width:0}
+.fld.wide{grid-column:1/-1}
+.fld input,.fld select,.fld textarea{border:1px solid var(--line);background:var(--panel-2);border-radius:10px;padding:8px 10px;font-size:14px;font-weight:400;color:var(--ink);width:100%;min-width:0}
+.fld textarea{min-height:64px;resize:vertical}
+.fld input:focus,.fld select:focus,.fld textarea:focus{border-color:var(--accent);background:var(--panel)}
+.sugs{display:grid;gap:8px}
+.sugs-h{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.sugs-h h3{font-size:14px}
+.sug{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 12px;align-items:center;text-align:start;border:1px solid var(--line);background:var(--panel-2);border-radius:12px;padding:10px 12px;cursor:pointer;width:100%}
+.sug:hover{border-color:var(--accent)}
+.sug[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-soft);box-shadow:inset 0 0 0 1px var(--accent)}
+.sug .code{font:700 13px var(--f-body);direction:ltr;color:var(--accent);font-variant-numeric:tabular-nums}
+.sug .t{font-weight:600;font-size:14px}
+.sug .path{grid-column:2/4;font-size:12px;color:var(--muted)}
+.sug .fit{font-size:11.5px;font-weight:600;border-radius:999px;padding:1px 9px;white-space:nowrap;border:1px solid var(--line)}
+.fit.hi{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.fit.md{background:var(--accent-soft);color:var(--ink)}
+.fit.lo{color:var(--muted)}
+.why{grid-column:2/4;font-size:12px;color:var(--ink-2)}
+.empty{font-size:13px;color:var(--muted);border:1px dashed var(--line);border-radius:12px;padding:12px}
+.kbp{display:flex;gap:8px;flex-wrap:wrap}
+.kbp button{border:1px dashed var(--accent);background:transparent;color:var(--ink);border-radius:999px;padding:4px 12px;font-size:13px;cursor:pointer}
+.kbp button:hover{background:var(--accent-soft)}
+.linked{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:var(--accent-soft);border-radius:12px;padding:10px 12px;font-size:13.5px}
+.linked b{font-weight:700}
+
+details.meta{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:4px 14px}
+details.meta summary{cursor:pointer;font-weight:600;padding:8px 0;font-size:14px}
+.meta-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;padding-block:6px 14px}
+.meta-grid label{display:grid;gap:3px;font-size:12.5px;color:var(--muted)}
+.logo-box{display:grid;gap:4px;font-size:12.5px;color:var(--muted);grid-column:1/-1}
+.logo-box img{height:44px;background:#fff;border-radius:6px;padding:3px;border:1px solid var(--line)}
+.meta-grid input,.meta-grid select{border:1px solid var(--line);background:var(--panel-2);border-radius:9px;padding:7px 10px;font-size:14px;color:var(--ink)}
+
+.paper-scroll{overflow-x:auto;padding-block:4px 10px}
+.paper-scroll .sheet{margin-inline:auto;margin-block-end:14px;box-shadow:0 1px 2px rgb(0 0 0 / .08),0 18px 40px -24px rgb(0 0 0 / .45);border-radius:2px}
+@media (max-width:640px){.tools{position:static}.pick{min-width:100%}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+<style id="sheet-css">
+/* الورقة دائمًا بلون الورق الأبيض في السمتين لأنها معاينة للمطبوع */
+.sheet{width:297mm;min-height:210mm;padding:10mm 11mm;background:#fff;color:#18231f;font-family:'IBM Plex Sans Arabic',Tahoma,Arial,sans-serif;font-size:9.5pt;line-height:1.5;direction:rtl;display:flex;flex-direction:column;gap:3mm}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:5mm;align-items:start}
+.cols>div{display:flex;flex-direction:column;gap:3mm;min-width:0}
+.sheet td.sm{font-size:8.6pt}
+.sheet .tp{font-size:8.3pt;color:#4d5e58;font-weight:400}
+.sheet *{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.sheet{-webkit-print-color-adjust:exact;print-color-adjust:exact;unicode-bidi:isolate}
+.s-head{break-inside:avoid;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:5mm;border-bottom:2pt solid #0f6a5c;padding-bottom:2mm}
+.s-head .r{font-size:8.5pt;line-height:1.45;font-weight:600}
+.s-head .l{font-size:8.5pt;line-height:1.45;text-align:left;direction:rtl}
+.s-head .l b{font-weight:600}
+.s-head .c{text-align:center}
+.s-head .c .k{font-size:8.5pt;color:#5d6e68}
+.s-head .c h3{font-family:'Noto Kufi Arabic','IBM Plex Sans Arabic',Tahoma,sans-serif;font-size:13.5pt;color:#0f4e44;margin:1mm 0 0;line-height:1.5}
+.s-head .c .pn{font-size:10.5pt;font-weight:700;color:#18231f}
+.s-tags{display:flex;gap:2mm;flex-wrap:wrap;align-items:center}
+.tag{display:inline-block;border:1px solid #0f6a5c;color:#0f4e44;border-radius:20px;padding:0.3mm 3mm;font-size:8.5pt;font-weight:600}
+.tag.solid{background:#0f6a5c;color:#fff}
+.ind{border:1.2pt solid #0f6a5c;break-inside:avoid;background:#eef6f3;border-radius:2mm;padding:2.2mm 3.5mm;display:flex;gap:3mm;align-items:baseline}
+.ind .code{font-weight:700;color:#0f4e44;direction:ltr;unicode-bidi:isolate;white-space:nowrap;font-size:10.5pt}
+.ind .txt{font-weight:600}
+.ind .lbl{font-size:8.5pt;color:#5d6e68;white-space:nowrap}
+.sec{font-family:'Noto Kufi Arabic','IBM Plex Sans Arabic',Tahoma,sans-serif;font-size:9.5pt;color:#0f4e44;margin:0 0 -1.5mm;font-weight:700}
+.sheet table{width:100%;max-width:100%;border-collapse:separate;border-spacing:0;table-layout:auto;border-top:1pt solid #557169;border-left:1pt solid #557169;break-inside:avoid;page-break-inside:avoid}
+.sheet th,.sheet td{border:0;border-right:1pt solid #557169;border-bottom:1pt solid #557169;padding:1mm 1.8mm;vertical-align:top;text-align:right;overflow-wrap:anywhere;word-break:normal}
+.sheet tr{break-inside:avoid;page-break-inside:avoid}
+.sec{break-after:avoid;page-break-after:avoid}
+.sheet .note{break-before:avoid}
+.sheet th{background:#e4efeb;font-weight:600;font-size:9pt}
+.sheet td.k{background:#f3f8f6;font-weight:600;width:30mm;font-size:9pt}
+.sheet td.num,.sheet th.num{text-align:center;font-variant-numeric:tabular-nums}
+.sheet td.code{direction:ltr;text-align:center;white-space:nowrap;font-variant-numeric:tabular-nums}
+.sheet td.big{font-weight:700;font-size:11pt;color:#0f4e44}
+.sheet .note{font-size:8.5pt;color:#4d5e58;margin:-2mm 0 0}
+.sheet ul{margin:0;padding-inline-start:5mm}
+.sheet .hij{display:block;font-size:8.3pt;color:#4d5e58}
+.sheet .grow{flex:1}
+.sign th{width:33.33%}
+.sign td{height:10mm}
+.sign{break-inside:avoid}
+.s-foot{display:flex;justify-content:space-between;font-size:8pt;color:#6c7d77;border-top:1px solid #cfdcd7;padding-top:2mm;margin-top:auto}
+.j-ok{color:#11744a;font-weight:700}.j-mid{color:#a26a12;font-weight:700}.j-no{color:#b2362c;font-weight:700}.j-na{color:#6c7d77}
+.bar-cell{display:flex;align-items:center;gap:2mm}
+.meter{flex:1;height:2.6mm;background:#e4efeb;border-radius:2mm;overflow:hidden;min-width:14mm}
+.meter i{display:block;height:100%;background:#0f6a5c}
+.meter.t i{background:#a9bdb6}
+.miss{color:#a26a12;font-size:8.5pt;font-weight:600}
+/* حقول التعبئة في وضع التحرير */
+.sheet .f{width:100%;border:0;border-bottom:1px dashed #9fb7af;background:#f7fbfa;border-radius:1.2mm 1.2mm 0 0;padding:0.5mm 1.5mm;font:inherit;color:#18231f;resize:none;field-sizing:content;min-height:6.5mm;color-scheme:light}
+.sheet textarea.f{min-height:9mm}
+.sheet select.f{cursor:pointer}
+.sheet .f:hover{background:#eef6f3}
+.sheet .f:focus{outline:2px solid #0f6a5c;outline-offset:0;background:#fff}
+.sheet .f.need{background:#fdf3e1;border-bottom-color:#c9922c}
+.sheet input.f.n{text-align:center;font-variant-numeric:tabular-nums;min-width:12mm}
+.sheet input[type=date].f{min-width:30mm}
+.sheet .v{white-space:pre-line}
+
+.sheet table.hdr td.k{width:36mm;background:#e4efeb}
+.sheet table.hdr td.k.sm{width:24mm}
+.sheet table.main{table-layout:fixed}
+.sheet table.main th,.sheet table.main td{font-size:8.6pt;padding:1mm 1.3mm}
+.sheet table.main th{text-align:center;vertical-align:middle}
+.s-head .c img.logo{display:block;height:17mm;width:auto;max-width:60mm;margin:0 auto 1mm;object-fit:contain}
+.sheet .add-row{display:flex;gap:2mm;flex-wrap:wrap}
+.sheet .add-row button{font:inherit;font-size:9pt;font-weight:600;border:1px dashed #0f6a5c;background:#f3f8f6;color:#0f4e44;border-radius:2mm;padding:1mm 3mm;cursor:pointer}
+.sheet button.x{border:0;background:none;color:#b2362c;cursor:pointer;font:inherit;font-size:8.5pt;padding:0}
+.sheet .cd{direction:ltr;unicode-bidi:isolate;color:#0f4e44;font-weight:700}
+.sheet thead{display:table-header-group}
+.sheet table.th-top{border-top:0;break-inside:auto;page-break-inside:auto}
+.sheet table.th-top thead tr:first-child th{border-top:1pt solid #557169}
+.sheet .ind .lbl:last-child{font-size:8.3pt}
+</style>
+
+<header class="top">
+  <div class="top-in">
+    <div class="mark" aria-hidden="true">م</div>
+    <div class="grow">
+      <h1>نموذج بناء برامج الخطط التشغيلية</h1>
+      <p>ابنِ أي برنامج واربطه بمجال ومؤشر التقويم المدرسي، ثم ولّد بطاقته ومتابعته وقياس أثره وخطة تحسينه.</p>
+    </div>
+    <button class="btn add" id="new-btn" type="button">＋ بناء برنامج جديد</button>
+  </div>
+</header>
+
+<div class="wrap">
+  <section class="builder" id="builder" hidden aria-labelledby="b-title">
+    <div class="row"><div class="spacer" style="flex:1"><h2 id="b-title">بناء برنامج جديد</h2><p class="sub">اكتب اسم البرنامج ووصفه، فيُقترح المؤشر الأنسب من مرجع مؤشرات التقويم المدرسي مع مجاله ومعياره والجهة المسؤولة عنه.</p></div>
+      <button class="btn sm" id="b-close" type="button">إغلاق</button></div>
+    <div class="bgrid">
+      <label class="fld">اسم البرنامج<input id="b-name" placeholder="مثال: خارطة نجاح"></label>
+      <label class="fld">النوع<select id="b-type"><option>برنامج</option><option>مبادرة</option><option>ورشة</option><option>مشروع</option><option>مسابقة</option><option>برنامج مصاحب</option></select></label>
+      <label class="fld">البرنامج الرئيس<input id="b-parent" list="parents"><datalist id="parents"></datalist></label>
+      <label class="fld wide">وصف البرنامج<textarea id="b-desc" placeholder="مثال: برنامج يهدف إلى تحليل نتائج الطلاب وتصميم تدخلات علاجية وإثرائية لتحسين التحصيل في المواد الأساسية"></textarea></label>
+    </div>
+    <div class="sugs">
+      <div class="sugs-h"><h3>المؤشرات المقترحة</h3><span class="spacer"></span>
+        <button class="btn sm" id="b-ai" type="button" hidden>اقتراح بالذكاء الاصطناعي</button></div>
+      <div id="b-sugs"><p class="empty">اكتب اسم البرنامج أو وصفه لتظهر المؤشرات المقترحة.</p></div>
+      <label class="fld">أو اختر المؤشر يدويًا<select id="b-manual"></select></label>
+    </div>
+    <div id="b-linked"></div>
+    <div class="row"><span class="msg" id="b-msg" role="status"></span><span class="spacer"></span><button class="btn pri" id="b-create" type="button" disabled>إنشاء البرنامج وفتح بطاقته</button></div>
+  </section>
+
+  <section class="tools" aria-label="اختيار النموذج">
+    <div class="row">
+      <div class="seg" role="group" aria-label="نوع النموذج" id="seg">
+        <button type="button" data-v="card" aria-pressed="true">بطاقة البرنامج</button>
+        <button type="button" data-v="follow" aria-pressed="false">بطاقة متابعة التنفيذ</button>
+        <button type="button" data-v="impact" aria-pressed="false">استمارة قياس الأثر</button>
+        <button type="button" data-v="imp" aria-pressed="false">خطة تحسين البرامج</button>
+      </div>
+      <div class="pick"><label for="prog">البرنامج</label><select id="prog"></select></div>
+    </div>
+    <div class="row">
+      <div class="info" id="info"></div>
+      <span class="spacer"></span>
+      <button class="btn del" id="del" type="button">حذف البرنامج</button>
+      <button class="btn warn" id="reset" type="button">تفريغ النموذج</button>
+      <button class="btn" id="dl-all" type="button" disabled>تنزيل هذا النموذج لكل البرامج</button>
+      <button class="btn pri" id="dl-one" type="button" disabled>تنزيل للطباعة</button>
+    </div>
+    <p class="msg" id="msg" role="status"></p>
+    <div id="autolink" class="autolink" hidden></div>
+  </section>
+
+  <details class="meta" id="meta">
+    <summary>بيانات المدرسة والخطة (تظهر في جميع النماذج)</summary>
+    <div class="meta-grid">
+      <label>إدارة التعليم<input id="m-dept" data-m="dept" placeholder="الإدارة العامة للتعليم بمنطقة ..."></label>
+      <label>اسم المدرسة<input id="m-school" data-m="school"></label>
+      <label>العام الدراسي<input id="m-year" data-m="year"></label>
+      <label>مرجع المؤشرات<select id="m-stage" data-m="stage"><option value="gen">التعليم العام (ابتدائي ومتوسط)</option><option value="sec">المرحلة الثانوية</option></select></label>
+      <label>الهدف الاستراتيجي الافتراضي<input id="m-strat" data-m="strat"></label>
+      <label>منسق الخطة<input id="m-coord" data-m="coord"></label>
+      <div class="logo-box"><span>الشعار في أعلى وسط النماذج</span><div class="row"><img id="logo-prev" alt="الشعار الحالي" hidden><label class="btn sm" for="logo-file">اختيار صورة الشعار</label><input type="file" id="logo-file" accept="image/*" hidden><button class="btn sm del" id="logo-del" type="button" hidden>إزالة</button></div></div>
+      <label>وكيل الشؤون التعليمية<input id="m-deputy" data-m="deputy"></label>
+      <label>قائد المدرسة<input id="m-leader" data-m="leader"></label>
+    </div>
+  </details>
+
+  <div class="paper-scroll"><div id="paper"></div></div>
+</div>
+
+<script>
+function indicatorTerms(value){
+  const map={'الطفل':'المتعلم','طفل':'متعلم','الطفلة':'المتعلمة','طفلة':'متعلمة','الطفلات':'المتعلمات','طفلات':'متعلمات','الأطفال':'المتعلمين','الاطفال':'المتعلمين','االاطفال':'المتعلمين','أطفال':'متعلمين','اطفال':'متعلمين','أطفالها':'متعلميها','اطفالها':'متعلميها','أطفالهم':'متعلميهم','أطفالنا':'متعلمينا','للطفل':'للمتعلم','للأطفال':'للمتعلمين','للاطفال':'للمتعلمين','لأطفال':'لمتعلمين','لاطفال':'لمتعلمين'};
+  return String(value??'').replace(/الأطفال\s+والطفلات/g,'المتعلمين').replace(/أطفالها\s+وطفلاتها/g,'متعلميها').replace(/الطفل\/الطفلة/g,'المتعلم').replace(/طفل\/طفلة/g,'متعلم').replace(/[\p{L}\p{M}]+/gu,word=>{const clean=word.replace(/[\u064B-\u065F\u0670]/g,'');if(map[clean])return map[clean];for(const prefix of ['و','ف','ب','ك','وب','وك','فب','فك'])if(clean.startsWith(prefix)&&map[clean.slice(prefix.length)])return prefix+map[clean.slice(prefix.length)];return word;}).replace(/(يظهر|يحقق|يلتزم|يشارك|يمارس|يحافظ|يكتسب|يطبق|يتفاعل|يتحلى|يحترم|يتعاون)\s+المتعلمين/g,'$1 المتعلمون');
+}
+function normalizeIndicatorCatalog(value){
+  if(typeof value==='string')return indicatorTerms(value);
+  if(Array.isArray(value)){for(let i=0;i<value.length;i++)value[i]=normalizeIndicatorCatalog(value[i]);}
+  else if(value&&typeof value==='object')for(const key of Object.keys(value))value[key]=normalizeIndicatorCatalog(value[key]);
+  return value;
+}
+window.SchoolIndicatorTerms=window.SchoolIndicatorTerms||Object.freeze({normalize:indicatorTerms});
+
+const REF={"DOM":{"1":"الإدارة المدرسية","2":"التعليم والتعلم","3":"نواتج التعلم","4":"البيئة المدرسية"},"STD":{"1-1":"التخطيط","1-2":"قيادة العملية التعليمية","1-3":"المجتمع المدرسي","1-4":"التطوير المؤسسي","1-5":"حقوق المتعلم وحمايته","2-1":"بناء خبرات التعلم","2-2":"تقويم التعلم","3-1":"التحصيل التعليمي","3-2":"التطور الشخصي والصحي والاجتماعي","4-1":"المبنى المدرسي","4-2":"الأمن والسلامة"},"SUP":{"A":["الإدارة المدرسية","قائد المدرسة ووكيل الشؤون المدرسية"],"G":["التوجيه الطلابي","الموجه الطلابي ولجنة التوجيه والإرشاد"],"N":["النشاط الطلابي","رائد النشاط ولجنة النشاط"],"T":["التدريس","وكيل الشؤون التعليمية ومعلمو المواد"],"O":["نواتج التعلم","لجنة التحصيل الدراسي ومعلمو المواد المستهدفة"],"E":["البيئة المدرسية","وكيل الشؤون المدرسية ولجنة الأمن والسلامة"]},"GEN":{"1-1-1-1":["plan_op","تضع المدرسة خطة تشغيلية شاملة وفق أهداف تطويرية محددة."],"1-1-1-2":["plan_follow","تتابع المدرسة تنفيذ خطتها التشغيلية، وتطورها بما يضمن تحقيق أهدافها."],"1-2-1-1":["values","تعزز المدرسة القيم الإسلامية، والهوية الوطنية."],"1-2-1-2":["ethics","تطبق المدرسة قيم مهنة التعليم وأخلاقياتها، وتتابع الالتزام بها."],"1-2-1-3":["discipline","تطبق المدرسة إجراءات محددة؛ لدعم الانضباط المدرسي، وتتابع الالتزام بها."],"1-2-1-4":["positive","تنفذ المدرسة برامج وأنشطة تربوية داعمة للسلوك الإيجابي لدى المتعلمين، ومنهم ذوو الإعاقة والموهوبون، وتتابعها."],"1-2-1-5":["talent","تنفذ المدرسة برامج وأنشطة إثرائية؛ لتطوير مواهب المتعلمين، وتهيئهم للمستقبل، وتتابعها."],"1-3-1-1":["relations","تعزز المدرسة بناء العلاقات الإيجابية والتعاون في المجتمع المدرسي."],"1-3-1-2":["family","تعزز المدرسة مشاركة الأسرة في تعلم أبنائها، والتحضير لمستقبلهم."],"1-3-1-3":["partner","تعزز المدرسة الشراكة المجتمعية؛ لدعم التعلم والتأثير الإيجابي في المجتمع."],"1-4-1-1":["license","تدعم المدرسة منسوبيها للحصول على الرخصة المهنية، وتتابعها."],"1-4-1-2":["profdev","تدعم المدرسة التطوير المهني لمنسوبيها وفقًا لنتائج التقويم وتحليل احتياجاتهم."],"1-4-1-3":["selfeval","تطبق المدرسة التقويم الذاتي المبني على المعايير المعتمدة من الهيئة بشكل مستمر."],"1-4-1-4":["improve","تنفذ المدرسة خطة التحسين بناءً على نتائج التقويم المدرسي، وتتابعها."],"1-5-1-1":["rights","تلتزم المدرسة بالمحافظة على حقوق المتعلمين، وحمايتهم."],"1-5-1-2":["climate","توفر المدرسة مناخًا آمنًا للتعلم والنمو نفسيًّا واجتماعيًّا."],"2-1-1-1":["equal","توفر المدرسة فرصًا متكافئة للتعلم تلبي احتياجات المتعلمين، ومنهم ذوو الإعاقة والموهوبون."],"2-1-1-2":["curriculum","تدعم المدرسة تنفيذ المناهج بما يحقق نواتج التعلم المستهدفة."],"2-1-1-3":["strategies","تنوع المدرسة في إستراتيجيات التعليم والتعلم؛ لتلبية احتياجات المتعلمين، ودعم تعلمهم."],"2-1-1-4":["digital","تفعل المدرسة التقنية الرقمية؛ لدعم تعلم المتعلمين وتلبية احتياجاتهم."],"2-1-1-5":["applied","تنفذ المدرسة أنشطة تعلم تطبيقية ترتبط بحياة المتعلمين."],"2-1-1-6":["literacy","تنمي المدرسة المهارات القرائية والعددية الأساسية لدى المتعلمين."],"2-1-1-7":["thinking","تنمي المدرسة مهارات التفكير والبحث والابتكار لدى المتعلمين."],"2-1-1-8":["emotional","تنمي المدرسة المهارات العاطفية والاجتماعية لدى المتعلمين."],"2-1-1-9":["motivation","تعزز المدرسة دافعية المتعلمين للتعلم، والاستمتاع به."],"2-2-1-1":["assess_levels","تطبق المدرسة أساليب وأدوات تقويم متنوعة؛ للكشف عن مستويات أداء المتعلمين المختلفة."],"2-2-1-2":["assess_outcomes","تطبق المدرسة أساليب وأدوات متنوعة؛ لتقويم نواتج التعلم المستهدفة في مناهج التعليم."],"2-2-1-3":["analyze","تحلل المدرسة نتائج التقويم، وتوظفها في تحسين عمليات التعليم والتعلم والتقويم."],"2-2-1-4":["feedback","تقدم المدرسة التغذية الراجعة للمتعلمين وأولياء أمورهم، وتتابع تقدمهم بشكل مستمر."],"3-1-1-1":["nt_reading","يحقق المتعلمون نتائج مرتفعة في مجال القراءة وفقًا للاختبارات الوطنية."],"3-1-1-2":["nt_math","يحقق المتعلمون نتائج مرتفعة في مجال الرياضيات وفقًا للاختبارات الوطنية."],"3-1-1-3":["nt_science","يحقق المتعلمون نتائج مرتفعة في مجال العلوم وفقًا للاختبارات الوطنية."],"3-2-1-1":["out_values","يظهر المتعلمون الاعتزاز بالقيم والهوية الوطنية."],"3-2-1-2":["out_attitudes","يظهر المتعلمون اتجاهات إيجابية نحو ذواتهم والآخرين."],"3-2-1-3":["out_health","يظهر المتعلمون التزامًا بالممارسات الصحية السليمة."],"3-2-1-4":["out_volunteer","يشارك المتعلمون في الأنشطة المجتمعية والأعمال التطوعية."],"3-2-1-5":["out_conduct","يلتزم المتعلمون بقواعد السلوك والانضباط المدرسي."],"3-2-1-6":["out_selflearn","يظهر المتعلمون الاستقلالية، والقدرة على التعلم الذاتي."],"3-2-1-7":["out_culture","يظهر المتعلمون اعتزازًا بثقافتهم واحترامًا للتنوع الثقافي في المجتمع."],"4-1-1-1":["bldg_spec","توفر المدرسة مبنى تعليميًّا يستوفي المواصفات والاشتراطات المعتمدة من حيث النوع والخدمات المساندة."],"4-1-1-2":["bldg_org","تنظيم مبنى المدرسة ملائم لعدد المتعلمين وخصائص المرحلة العمرية، ومنهم ذوو الإعاقة."],"4-1-1-3":["labs","تتوافر فصول ومعامل ملائمة للعملية التعليمية تلبي احتياجات المتعلمين، ومنهم ذوو الإعاقة."],"4-1-1-4":["facilities","تلبي المرافق والتجهيزات والخدمات المساندة احتياجات المتعلمين، ومنهم ذوو الإعاقة."],"4-2-1-1":["safety","تتوافر في مبنى المدرسة ومرافقها جميع متطلبات الأمن والسلامة."],"4-2-1-2":["maintenance","تتابع المدرسة صيانة المبنى وجميع مرافقه وتجهيزاته بشكل دوري."],"4-2-1-3":["cleaning","تتابع المدرسة نظافة المبنى المدرسي وجميع مرافقه بشكل مستمر."]},"SEC":{"3-1-1-1":["tahsili","يحقق المتعلمون نتائج متقدمة في الاختبارات التحصيلية للمرحلة الثانوية."],"3-1-1-2":["qudrat","يحقق المتعلمون نتائج متقدمة في اختبارات القدرات العامة للمرحلة الثانوية."]},"KW":{"plan_op":["خطه تشغيليه","الخطه التشغيليه"],"plan_follow":["متابعه تنفيذ الخطه","متابعه الخطه"],"values":["القيم","الهويه الوطنيه","حفظ النعمه","النعمه","الاسراف"],"ethics":["اخلاقيات","غياب المنسوب","غياب منسوب","لمنسوبي المدرسه","لمنسوبات المدرسه","الانضباط الوظيفي"],"discipline":["الانضباط","الغياب","غياب","التاخر","المواظبه"],"positive":["السلوك الايجابي","السلوك"],"talent":["موهب","الموهوب","مقياس موهبه","اثرايي"],"relations":["العلاقات","روح الفريق","رضا المستفيد"],"family":["الاسره","اولياء الامور","الامهات","ولي الامر"],"partner":["الشراك","شراكه","شراكات","مشاركه المجتمع","جمعيه","داعمون"],"license":["الرخصه المهنيه","رخصه"],"profdev":["التطوير المهني","المستوي المهني","تدريبيه","ساعات","الكفاءه المهنيه","مجتمعات مهنيه","المفاهيم المهنيه"],"selfeval":["التقويم الذاتي"],"improve":["خطه التحسين"],"rights":["حقوق","حمايه"],"climate":["مناخ","الصحه النفسيه"],"equal":["التربيه الخاصه","ذوي الاعاقه","ذوات الاعاقه","ضعاف السمع","صعوبات التعلم","الفروق الفرديه","المتاخرات"],"curriculum":["المناهج","المنهج"],"strategies":["استراتيجيات","التعلم النشط","تعلم نشط"],"digital":["التقنيه","رقمي","الرقميه","الكتروني","تطبيق","الذكاء الاصطناعي","الالي"],"applied":["تطبيقي","المهارات الماليه","رياده","السوق","التاجر","المشاريع","مهارات حياتيه"],"literacy":["قرايي","القراءه","القاري","المفردات","لغويا","لغويه","النطق","عدديه"],"thinking":["التفكير","الابتكار","الابداع","ابداعيه","اسكامبر"],"emotional":["العاطفيه","مهارات التواصل","التواصل"],"motivation":["دافعيه","الاستمتاع"],"assess_levels":["اختبارات تشخيصيه","مستويات الاداء"],"assess_outcomes":["عمليات التقويم","الاختبارات الدوريه","التصحيح","التقويم الدوريه"],"analyze":["تحليل نتايج","تحليل النتايج"],"feedback":["التغذيه الراجعه"],"nt_reading":["نافس","الاختبارات الوطنيه","المواد الاساسيه","القراءه"],"nt_math":["نافس","الاختبارات الوطنيه","المواد الاساسيه","الرياضيات"],"nt_science":["نافس","الاختبارات الوطنيه","المواد الاساسيه","العلوم"],"tahsili":["تحصيلي","التحصيليه"],"qudrat":["قدرات"],"out_values":["الاعتزاز","الهويه"],"out_attitudes":["اتجاهات","الثقه بالنفس"],"out_health":["الصحيه","الاسعافات","الغذاء","هدر الطعام","الصحه"],"out_volunteer":["تطوع","التطوعيه","حمله","المبادرات"],"out_conduct":["قواعد السلوك","الانضباط المدرسي"],"out_selflearn":["التعلم الذاتي","الاستقلاليه"],"out_culture":["الثقافه","التنوع الثقافي"],"bldg_spec":["المبني المدرسي","مواصفات المبني"],"bldg_org":["تنظيم المبني"],"labs":["المعامل","المختبر"],"facilities":["المرافق","التجهيزات"],"safety":["الامن والسلامه","السلامه","الاخلاء","امنه","المخاطر"],"maintenance":["الصيانه","صيانه"],"cleaning":["النظافه","نظافه"]},"KB":{"plan_op":{"s":"A","p":[["برنامج بناء الخطة التشغيلية التشاركية",["تشكيل فريق التخطيط بتمثيل فئات المجتمع المدرسي","تحليل الواقع (نقاط القوة والضعف والفرص والتحديات) في ضوء نتائج التقويم المدرسي","صياغة أهداف تطويرية محددة وقابلة للقياس ترتبط بمؤشرات أداء ومبادرات نوعية"],"نسبة الأهداف المرتبطة بمؤشرات قياس واضحة: 100%","الخطة المعتمدة، محاضر فريق التخطيط، تقرير تحليل الواقع"],["برنامج مرونة الخطة ونشرها",["إعداد مصفوفة مسؤوليات وجدول زمني لكل مبادرة","تضمين بدائل لإدارة المخاطر والطوارئ","نشر الخطة وتوقيع المنسوبين بالاطلاع عليها"],"نسبة المنسوبين المطلعين على الخطة: 100%","محضر الاعتماد، سجل الاطلاع، مصفوفة المسؤوليات"]]},"plan_follow":{"s":"A","p":[["برنامج المتابعة الدورية للخطة",["إعداد لوحة متابعة شهرية لنسب إنجاز البرامج والأنشطة","عقد اجتماعات مراجعة دورية مع المسؤولين عن التنفيذ","مقارنة الإنجاز الفعلي بالخطة الزمنية ومعالجة التأخر"],"نسبة البرامج المنفذة في موعدها: 90% فأكثر","تقارير المتابعة الشهرية، لوحة الإنجاز، محاضر المراجعة"],["برنامج تقويم البرامج وتطوير الخطة",["تقويم البرامج بأدوات متنوعة (استبانات، مؤشرات أثر)","تحديث الخطة وفق نتائج التقويم المدرسي وخطة التحسين","توثيق الدروس المستفادة وتعميمها"],"نسبة البرامج المقوَّمة بأداة قياس أثر: 100%","تقارير التقويم، النسخة المحدثة من الخطة"]]},"values":{"s":"G","p":[["برنامج قيمنا وهويتنا",["إعداد خطة سنوية لتعزيز القيم الإسلامية والهوية الوطنية مرتبطة بالمناسبات الوطنية","تفعيل الإذاعة المدرسية والأركان التفاعلية والفعاليات القيمية","دمج القيم في المواقف الصفية والأنشطة اليومية"],"نسبة المتعلمين المشاركين في البرامج: 90% فأكثر","الخطة، تقارير التنفيذ، صور الفعاليات"],["برنامج قياس أثر القيم",["تطبيق أداة قياس قبلي وبعدي للاتجاهات القيمية","متابعة تنفيذ البرامج وتطويرها وفق النتائج"],"تحسن نتائج القياس البعدي بنسبة 15% فأكثر","تقارير القياس، محاضر المتابعة"]]},"ethics":{"s":"G","p":[["برنامج ميثاق أخلاقيات المهنة",["تعريف المنسوبين بميثاق أخلاقيات مهنة التعليم وتوقيعهم عليه","تنفيذ لقاءات وورش تعزز القيم المهنية","تكريم النماذج المتميزة في الالتزام المهني"],"نسبة المنسوبين الموقعين على الميثاق: 100%","الميثاق الموقع، محاضر اللقاءات، شهادات التكريم"],["برنامج متابعة الالتزام المهني",["اعتماد إجراءات واضحة لمتابعة الالتزام","رصد الملاحظات ومعالجتها بأسلوب تربوي","قياس رضا المجتمع المدرسي عن الممارسات المهنية"],"انخفاض الملاحظات المهنية بنسبة 50%","سجل المتابعة، تقارير المعالجة، نتائج الاستبانة"]]},"discipline":{"s":"G","p":[["برنامج انضباطي سر تميزي",["إعداد دليل إجراءات الانضباط (الحضور، التأخر، الغياب) ونشره","تفعيل الرصد اليومي والتواصل الفوري مع الأسرة","تحفيز المتعلمين المنضبطين بأساليب متنوعة"],"نسبة الحضور 97% فأكثر وانخفاض التأخر 40%","تقارير الحضور والغياب، سجلات الانضباط، الدليل المعتمد"],["برنامج قياس أثر الانضباط",["تحليل العلاقة بين الانضباط والتحصيل الدراسي","إعداد خطط فردية للحالات المتكررة ومتابعتها"],"معالجة 100% من الحالات المتكررة","تقارير التحليل، الخطط الفردية"]]},"positive":{"s":"N","p":[["برنامج السلوك الإيجابي الوقائي",["تنفيذ برامج وقائية لتعزيز السلوك الإيجابي تشمل ذوي الإعاقة والموهوبين","تفعيل قواعد السلوك والمواظبة بإجراءات واضحة ومعلنة","تحفيز السلوك الإيجابي بلوحات الشرف والجوائز"],"انخفاض المشكلات السلوكية بنسبة 30%","خطة البرنامج، سجل السلوك، تقارير التنفيذ"],["برنامج الكشف المبكر والمعالجة",["تطبيق أدوات للكشف المبكر عن المشكلات السلوكية","إعداد خطط علاجية فردية ومتابعتها","قياس الأثر دوريًّا"],"نسبة الحالات المعالجة بنجاح: 85% فأكثر","دراسات الحالة، الخطط العلاجية، تقارير المتابعة"]]},"talent":{"s":"N","p":[["برنامج اكتشاف المواهب",["تطبيق أدوات ومقاييس للكشف عن مواهب المتعلمين","بناء قاعدة بيانات للموهوبين ومجالات تميزهم","ترشيح المتعلمين للبرامج والمسابقات الوطنية"],"نسبة المتعلمين المدرجين في برامج الموهبة: 10% فأكثر","قاعدة البيانات، كشوف الترشيح"],["برنامج الأندية الإثرائية",["تنفيذ أندية وبرامج إثرائية متنوعة","ربط المواهب بمهارات المستقبل","متابعة الأثر وتوثيق الإنجازات"],"عدد المشاركات والجوائز المحققة","تقارير البرامج، شهادات المشاركة والجوائز"]]},"relations":{"s":"N","p":[["برنامج فريق واحد",["تنفيذ لقاءات وفعاليات اجتماعية للمنسوبين","تفعيل قنوات تواصل داخلية فعالة","تفعيل العمل التعاوني ومجتمعات التعلم المهنية"],"رضا المنسوبين عن المناخ المدرسي: 90% فأكثر","استبانة المناخ المدرسي، محاضر اللقاءات"],["برنامج البيئة المدرسية الجاذبة",["مبادرات تقدير وتكريم دورية","آلية لاستقبال المقترحات ومعالجتها","قياس المناخ المدرسي فصليًّا"],"معالجة 100% من المقترحات خلال المدة المحددة","سجل المقترحات، تقارير القياس"]]},"family":{"s":"G","p":[["برنامج شراكة الأسرة في التعلم",["إعداد خطة تواصل متعددة القنوات مع الأسرة","إشراك الأسرة في متابعة تعلم أبنائها بإرشادات منزلية","عقد لقاءات توعوية حول التحضير لمستقبل المتعلم"],"نسبة مشاركة الأسر: 80% فأكثر","سجلات التواصل، محاضر اللقاءات"],["برنامج مجلس الأسرة والفعاليات",["تفعيل مجلس الآباء والأمهات","إتاحة فرص مشاركة الأسرة في الفعاليات","قياس رضا الأسرة وتطوير البرامج"],"رضا الأسرة: 90% فأكثر","محاضر المجلس، نتائج الاستبانات"]]},"partner":{"s":"N","p":[["برنامج شراكات داعمة للتعلم",["حصر الجهات المجتمعية وعقد شراكات موثقة","تنفيذ برامج مشتركة تدعم التعلم وذوي الإعاقة والموهوبين","تفعيل العمل التطوعي في الشراكات"],"عدد الشراكات الفاعلة: 3 فأكثر","اتفاقيات الشراكة، تقارير البرامج المشتركة"],["برنامج أثر المدرسة في المجتمع",["تنفيذ مبادرات لخدمة المجتمع المحلي","قياس أثر الشراكات وتطويرها"],"نسبة الشراكات المقوَّمة: 100%","تقارير الأثر، صور المبادرات"]]},"license":{"s":"A","p":[["برنامج رخصتي المهنية",["حصر المنسوبين غير الحاصلين على الرخصة أو المنتهية رخصهم","تنفيذ برنامج تهيئة للاختبار عبر التدريب ومجتمعات التعلم","إعداد جدول زمني لتسجيل المنسوبين ومتابعته"],"نسبة الحاصلين على الرخصة المهنية: 100%","كشف الحصر، شهادات الرخص، جدول المتابعة"],["برنامج نحو رتبة متقدم وخبير",["تشجيع المنسوبين على الحصول على رتبتي متقدم وخبير وتحفيزهم","الإفادة من الحاصلين على الرتب في التدريب والإشراف التشاركي","متابعة التقدم دوريًّا"],"نسبة الحاصلين على رتبة متقدم فأعلى: 30% فأكثر","كشف الرتب المهنية، تقارير المتابعة"]]},"profdev":{"s":"A","p":[["برنامج التطوير المهني المبني على الاحتياج",["تحليل الاحتياجات التدريبية في ضوء نتائج التقويم والزيارات الصفية","بناء خطة تطوير مهني متنوعة الأساليب (تدريب، دروس تطبيقية، تبادل زيارات، مجتمعات تعلم)","ربط البرامج بمؤشرات التقويم المدرسي"],"تغطية 100% من الاحتياجات ذات الأولوية","تقرير تحليل الاحتياج، خطة التطوير المهني"],["برنامج قياس أثر التطوير المهني",["متابعة انتقال أثر التدريب إلى الممارسة الصفية","قياس الأثر بأدوات متنوعة وتطوير الخطة"],"نسبة البرامج المقيس أثرها: 100%","تقارير الزيارات، تقارير الأثر"]]},"selfeval":{"s":"A","p":[["برنامج فريق التقويم الذاتي",["تشكيل فريق التقويم الذاتي وتدريبه على أدوات الهيئة","تطبيق أدوات التقويم (تحليل الوثائق، الملاحظة، المقابلات، الاستبانات) وفق إجراءات موثقة","التحقق من دقة البيانات واتساقها مع الواقع"],"اكتمال تطبيق أدوات التقويم: 100%","قرار تشكيل الفريق، الأدوات المطبقة، تقرير التحقق"],["برنامج ثقافة التقويم المدرسي",["نشر ثقافة التقويم بين المنسوبين","مشاركة النتائج مع المجتمع المدرسي وتوظيفها"],"نسبة المنسوبين المشاركين في عمليات التقويم: 90% فأكثر","محاضر المشاركة، عروض النتائج"]]},"improve":{"s":"A","p":[["برنامج خطة التحسين المبنية على الأولويات",["تحليل نتائج التقويم وتحديد أولويات التحسين","بناء خطة تحسين بأهداف وإجراءات ومؤشرات قياس","إسناد المسؤوليات وتحديد الإطار الزمني"],"نسبة الأولويات المعالجة في الخطة: 100%","خطة التحسين المعتمدة، تقرير التحليل"],["برنامج متابعة خطة التحسين",["متابعة التنفيذ شهريًّا","تقويم الأثر وتعديل الإجراءات"],"نسبة تنفيذ إجراءات الخطة: 90% فأكثر","تقارير المتابعة والتقويم"]]},"teaching_staff":{"s":"A","p":[["برنامج استقطاب الكادر التعليمي",["حصر الاحتياج وفق التخصصات والأنصبة","تطبيق إجراءات استقطاب ومفاضلة واضحة","تهيئة المعلمين الجدد"],"نسبة اكتمال الكادر المتخصص: 100%","كشف الاحتياج، محاضر المفاضلة"],["برنامج الاستقرار الوظيفي",["حوافز مادية ومعنوية","قياس الرضا الوظيفي ومعالجة أسباب التسرب"],"نسبة الاستقرار الوظيفي: 90% فأكثر","نتائج الرضا، سجل الحوافز"]]},"admin_staff":{"s":"A","p":[["برنامج اكتمال الكادر الإداري",["حصر المهام والاحتياج الإداري","استقطاب مؤهلين وتوزيع المهام بوضوح","تدريب الكادر على الأنظمة"],"نسبة اكتمال الكادر الإداري: 100%","الهيكل التنظيمي، قرارات التكليف"],["برنامج الاستبقاء الإداري",["حوافز وتقدير","قياس الرضا ومعالجة الملاحظات"],"نسبة الاستقرار: 90% فأكثر","نتائج الرضا"]]},"finance":{"s":"A","p":[["برنامج الحوكمة المالية",["إعداد موازنة مرتبطة بأولويات الخطة","اعتماد سياسات معلنة لتحصيل الرسوم","مراجعة مالية دورية"],"التزام الصرف بالموازنة: 100%","الموازنة المعتمدة، التقارير المالية"],["برنامج تنمية الموارد",["تنويع مصادر الدخل المشروعة","ترشيد الإنفاق وقياس العائد"],"نسبة الوفر المحقق","تقارير الترشيد"]]},"rights":{"s":"G","p":[["برنامج حقوقي أولًا",["اعتماد إجراءات واضحة للمحافظة على حقوق المتعلمين وحمايتهم","توعية المتعلمين بحقوقهم بأساليب مناسبة لأعمارهم","نشر بيانات التواصل مع جهات الحماية (خط مساندة الطفل 116111) وكيفية الوصول إليها"],"نسبة المتعلمين المطلعين على حقوقهم وقنوات الحماية: 100%","الإجراءات المعتمدة، مواد التوعية، لوحات بيانات التواصل"],["برنامج رصد الحالات ومتابعتها",["آلية سرية لرصد الحالات وإحالتها","متابعة الحالات وتوثيقها"],"نسبة الحالات المتابعة: 100%","سجل الحالات، نماذج الإحالة"]]},"climate":{"s":"G","p":[["برنامج مدرستي آمنة",["تنفيذ برامج وقائية للحد من التنمر","اعتماد آلية بلاغ سرية ومعالجة الحالات","تنفيذ أنشطة دعم نفسي واجتماعي"],"انخفاض حالات التنمر المرصودة بنسبة 50%","سجل البلاغات، خطط المعالجة"],["برنامج قياس المناخ الآمن",["تطبيق استبانة الشعور بالأمان","تطوير البرامج وفق النتائج"],"شعور المتعلمين بالأمان: 90% فأكثر","نتائج الاستبانة"]]},"health_care":{"s":"G","p":[["برنامج صحتي أولًا",["متابعة الملف الصحي لكل متعلم","تطبيق إجراءات التغذية السليمة في المقصف والوجبات","توعية الأسر بالممارسات الصحية"],"اكتمال الملفات الصحية: 100%","الملفات الصحية، قوائم الوجبات"],["برنامج المتابعة الصحية",["فحوص دورية بالتعاون مع المركز الصحي","متابعة الحالات الصحية الخاصة"],"نسبة المتعلمين المفحوصين: 100%","تقارير الفحص"]]},"equal":{"s":"T","p":[["برنامج التعليم المتمايز",["تشخيص مستويات المتعلمين وأنماط تعلمهم","التخطيط لدروس متمايزة تراعي الفروق الفردية","توفير مصادر وأنشطة متنوعة لذوي الإعاقة والموهوبين"],"نسبة الدروس المخطط لها بتمايز: 80% فأكثر","نتائج التشخيص، خطط الدروس، تقارير الزيارات"],["برنامج إدارة وقت التعلم",["تدريب المعلمين على إدارة الصف والوقت","متابعة زمن التعلم الفعلي في الزيارات الصفية"],"زمن التعلم الفعلي: 85% من الحصة فأكثر","بطاقات الملاحظة الصفية"]]},"curriculum":{"s":"T","p":[["برنامج دعم تنفيذ المناهج",["متابعة توزيع المناهج وفق الخطة الدراسية","توفير مصادر وأنشطة داعمة لكل مادة","زيارات صفية داعمة للمعلمين"],"نسبة الالتزام بتوزيع المنهج: 100%","خطط التوزيع، تقارير الزيارات"],["برنامج جودة تنفيذ المنهج",["تحليل نواتج التعلم المستهدفة لكل وحدة","معالجة الفجوات أولًا بأول"],"تحقق نواتج التعلم المستهدفة: 85% فأكثر","تقارير التحليل"]]},"strategies":{"s":"T","p":[["برنامج تنويع إستراتيجيات التدريس",["إعداد بنك للإستراتيجيات النشطة وفق المرحلة","تنفيذ دروس تطبيقية وتبادل زيارات","متابعة توظيف الإستراتيجيات في الزيارات الصفية"],"نسبة الحصص المطبقة لإستراتيجيات نشطة: 85% فأكثر","بنك الإستراتيجيات، تقارير الزيارات"],["برنامج قياس أثر الإستراتيجيات",["قياس أثر الإستراتيجيات في نتائج المتعلمين","تطوير الممارسات وفق النتائج"],"تحسن نتائج المتعلمين 10% فأكثر","تقارير المقارنة"]]},"digital":{"s":"T","p":[["برنامج التحول الرقمي في التعلم",["حصر التجهيزات الرقمية وتحديثها","تدريب المعلمين على المنصات التعليمية والأدوات الرقمية","تفعيل المحتوى الرقمي في الحصص"],"نسبة المعلمين الموظفين للتقنية: 90% فأكثر","كشف التجهيزات، تقارير التدريب، تقارير المنصة"],["برنامج المتعلم الرقمي",["أنشطة رقمية تفاعلية للمتعلمين","متابعة التفاعل على المنصة"],"نسبة تفاعل المتعلمين: 85% فأكثر","تقارير المنصة"]]},"applied":{"s":"T","p":[["برنامج التعلم من الحياة",["تضمين مواقف حياتية في خطط الدروس","تنفيذ مشروعات تطبيقية في كل مادة","زيارات ميدانية مرتبطة بالمنهج"],"نسبة الوحدات المتضمنة نشاطًا تطبيقيًّا: 100%","خطط الدروس، تقارير المشروعات"],["برنامج معرض المشروعات",["عرض مشروعات المتعلمين","تقويمها بسلالم تقدير"],"نسبة المتعلمين المنفذين لمشروع: 90% فأكثر","صور المعرض، سلالم التقدير"]]},"literacy":{"s":"T","p":[["برنامج القراءة والفهم",["تشخيص مهارات القراءة والفهم القرائي","تنفيذ حصص علاجية وأركان قراءة","متابعة تقدم المتعلمين أسبوعيًّا"],"نسبة المتعلمين المتقنين للمهارات الأساسية: 90% فأكثر","نتائج التشخيص، سجلات المتابعة"],["برنامج الطلاقة العددية",["أنشطة يومية للمهارات العددية","اختبارات قصيرة دورية"],"تحسن الطلاقة العددية 20% فأكثر","نتائج الاختبارات القصيرة"]]},"thinking":{"s":"T","p":[["برنامج مهارات التفكير",["تضمين أسئلة التفكير العليا في الدروس","تنفيذ أنشطة حل المشكلات والبحث","تدريب المعلمين على تعليم التفكير"],"نسبة الدروس المتضمنة مهارات تفكير عليا: 80% فأكثر","خطط الدروس، أوراق العمل"],["برنامج المبتكر الصغير",["مسابقة الابتكار والبحث","نادي العلوم والابتكار"],"عدد المشروعات الابتكارية المنفذة","تقارير المسابقة"]]},"emotional":{"s":"T","p":[["برنامج مهاراتي الاجتماعية",["أنشطة صفية للتعبير عن المشاعر وضبط الانفعالات","تفعيل التعلم التعاوني والعمل بروح الفريق","جلسات حوار وتواصل فعال"],"نسبة المتعلمين المشاركين: 90% فأكثر","خطط الأنشطة، سجلات الملاحظة"],["برنامج قياس المهارات العاطفية",["ملاحظة السلوك الاجتماعي دوريًّا","خطط دعم فردية"],"تحسن مؤشرات الملاحظة 15% فأكثر","بطاقات الملاحظة"]]},"motor":{"s":"T","p":[["برنامج أتحرك وأتعلم",["أنشطة حركية يومية مخططة","تجهيز أركان وساحات للحركة","تقويم المهارات الحركية دوريًّا"],"نسبة المتعلمين المتقنين للمهارات الحركية: 90% فأكثر","سجلات التقويم، صور الأركان"],["برنامج الإدراك الحسي الحركي",["أنشطة دقيقة للتآزر البصري الحركي","متابعة فردية للحالات"],"تحسن المهارات 15% فأكثر","بطاقات المتابعة"]]},"motivation":{"s":"T","p":[["برنامج التعلم الممتع",["تصميم أنشطة تعلم تثير الفضول","تطبيق أساليب تحفيز تراعي الميول","تحسين بيئة الصف وجاذبيتها"],"نسبة المشاركة الفاعلة في الحصص: 85% فأكثر","بطاقات الملاحظة الصفية"],["برنامج قياس الدافعية",["استبانة دافعية المتعلمين","تطوير الممارسات وفق النتائج"],"دافعية المتعلمين: 85% فأكثر","نتائج الاستبانة"]]},"assess_levels":{"s":"T","p":[["برنامج التقويم المتنوع",["تطبيق التقويم التشخيصي في بداية كل وحدة","تنويع أدوات التقويم البنائي (ملفات إنجاز، سلالم تقدير)","تدريب المتعلمين على التقويم الذاتي وتقويم الأقران"],"نسبة المعلمين المنوعين لأدوات التقويم: 100%","نماذج الأدوات، ملفات الإنجاز"],["برنامج تصنيف المستويات",["تصنيف المتعلمين وفق النتائج","بناء خطط علاجية وإثرائية"],"نسبة المتعلمين المصنفين: 100%","كشوف التصنيف، الخطط"]]},"assess_outcomes":{"s":"T","p":[["برنامج تقويم نواتج التعلم",["بناء أدوات تقويم مرتبطة بنواتج التعلم","تحليل مستوى تحقق كل ناتج","متابعة تقدم المتعلمين في النواتج المتعثرة"],"نسبة النواتج المقيسة: 100%","جداول المواصفات، تقارير التحليل"],["برنامج بنوك الأسئلة",["بناء بنك أسئلة متدرج لكل مادة","مراجعة جودة الأسئلة"],"اكتمال البنوك: 100%","بنوك الأسئلة"]]},"analyze":{"s":"T","p":[["برنامج تحليل النتائج واتخاذ القرار",["تحليل النتائج بعد كل تقويم وتحديد الفجوات وأسبابها","بناء خطط علاجية وإثرائية مبنية على التحليل","مناقشة النتائج في لجنة التحصيل واتخاذ القرارات"],"نسبة التقويمات المحللة: 100%","تقارير التحليل، محاضر اللجنة، الخطط العلاجية"],["برنامج متابعة الخطط العلاجية",["متابعة تنفيذ الخطط","قياس التقدم بعد المعالجة"],"تحسن المتعلمين المستهدفين 20% فأكثر","تقارير المتابعة"]]},"feedback":{"s":"T","p":[["برنامج التغذية الراجعة البناءة",["تدريب المعلمين على التغذية الراجعة الوصفية","تقديم تغذية راجعة مكتوبة وشفهية منتظمة","إشعار أولياء الأمور بتقدم أبنائهم دوريًّا"],"نسبة المتعلمين المتلقين تغذية راجعة دورية: 100%","نماذج التغذية الراجعة، سجلات التواصل"],["برنامج متابعة التقدم",["ملف تقدم لكل متعلم","لقاءات أولياء الأمور"],"نسبة الأسر المطلعة على التقدم: 90% فأكثر","ملفات التقدم"]]},"nt_reading":{"s":"O","p":[["برنامج التمكين في القراءة (نافس)",["تحليل نتائج الاختبارات الوطنية ومقارنتها بأداء الإدارة والمستوى الوطني","تشخيص مهارات القراءة الضعيفة وبناء خطط علاجية وإثرائية","تدريب المتعلمين على نماذج الاختبارات الوطنية"],"نسبة المتعلمين في المستويات المرتفعة: زيادة 15% فأكثر","تقرير التحليل، الخطط العلاجية، نتائج الاختبارات التجريبية"],["برنامج المتابعة والاختبارات التجريبية",["تطبيق اختبارات تجريبية دورية","متابعة تقدم كل متعلم ومعالجة الفجوات"],"تحسن نتائج الاختبارات التجريبية بين كل تطبيقين","سجلات النتائج، تقارير المتابعة"]]},"nt_math":{"s":"O","p":[["برنامج التمكين في الرياضيات (نافس)",["تحليل نتائج الاختبارات الوطنية ومقارنتها بأداء الإدارة والمستوى الوطني","تشخيص المهارات الرياضية الضعيفة وبناء خطط علاجية وإثرائية","تدريب المتعلمين على نماذج الاختبارات الوطنية"],"نسبة المتعلمين في المستويات المرتفعة: زيادة 15% فأكثر","تقرير التحليل، الخطط العلاجية، نتائج الاختبارات التجريبية"],["برنامج المتابعة والاختبارات التجريبية",["تطبيق اختبارات تجريبية دورية","متابعة تقدم كل متعلم ومعالجة الفجوات"],"تحسن نتائج الاختبارات التجريبية بين كل تطبيقين","سجلات النتائج"]]},"nt_science":{"s":"O","p":[["برنامج التمكين في العلوم (نافس)",["تحليل نتائج الاختبارات الوطنية ومقارنتها بأداء الإدارة والمستوى الوطني","تشخيص المفاهيم العلمية الضعيفة وبناء خطط علاجية وإثرائية","تدريب المتعلمين على نماذج الاختبارات الوطنية"],"نسبة المتعلمين في المستويات المرتفعة: زيادة 15% فأكثر","تقرير التحليل، الخطط العلاجية"],["برنامج التعلم بالتجربة والاستقصاء",["تفعيل المختبر والتجارب العملية","اختبارات تجريبية دورية"],"تحسن النتائج بين كل تطبيقين","سجلات المختبر، النتائج"]]},"tahsili":{"s":"O","p":[["برنامج التمكين في الاختبار التحصيلي",["تحليل نتائج السنوات السابقة وتحديد المجالات الضعيفة","تنفيذ حصص مراجعة مكثفة وفق مخطط الاختبار","تطبيق اختبارات تجريبية محاكية"],"متوسط درجات التحصيلي: زيادة 5 درجات فأكثر","تقارير التحليل، نتائج الاختبارات التجريبية"],["برنامج الإرشاد الأكاديمي",["خطط فردية للمتعلمين المتعثرين","متابعة دورية مع الأسرة"],"نسبة المتعلمين المتابعين: 100%","الخطط الفردية"]]},"qudrat":{"s":"O","p":[["برنامج التمكين في القدرات العامة",["تشخيص مهارات القدرات اللفظية والكمية","تدريب منتظم على الاستدلال وحل المشكلات","تطبيق اختبارات محاكية"],"متوسط درجات القدرات: زيادة 5 درجات فأكثر","نتائج التشخيص والمحاكاة"],["برنامج دمج مهارات القدرات في المواد",["تضمين أسئلة استدلالية في الدروس","متابعة الأثر"],"نسبة الدروس المتضمنة مهارات استدلال: 70% فأكثر","خطط الدروس"]]},"out_values":{"s":"O","p":[["برنامج أعتز بوطني",["أنشطة تعرّف بمقدرات المملكة ومنجزاتها","مشاركة المتعلمين في المناسبات الوطنية","مواقف صفية لترسيخ القيم"],"نسبة المتعلمين المشاركين: 95% فأكثر","تقارير الأنشطة، صور المشاركات"],["برنامج قياس الاعتزاز بالهوية",["استبانة قبلية وبعدية","تطوير البرامج وفق النتائج"],"تحسن النتائج 10% فأكثر","نتائج القياس"]]},"out_attitudes":{"s":"O","p":[["برنامج أثق بنفسي",["أنشطة تعزيز الثقة بالنفس والتعبير عن الرأي","تفعيل العمل الجماعي","تكريم المبادرات الإيجابية"],"نسبة المتعلمين المشاركين بفاعلية: 90% فأكثر","سجلات الأنشطة"],["برنامج قياس الاتجاهات",["أداة قياس الاتجاهات","خطط دعم فردية"],"تحسن الاتجاهات 10% فأكثر","نتائج القياس"]]},"out_health":{"s":"O","p":[["برنامج حياتي صحية",["حملات توعية صحية دورية","متابعة الغذاء الصحي في المقصف","تشجيع النشاط البدني اليومي"],"نسبة الالتزام بالممارسات الصحية: 90% فأكثر","تقارير الحملات، سجلات المتابعة"],["برنامج المتابعة الصحية",["رصد الممارسات الصحية","إشراك الأسرة"],"تحسن الرصد 15% فأكثر","سجلات الرصد"]]},"out_volunteer":{"s":"O","p":[["برنامج تطوعي أثري",["فرص تطوعية داخل المدرسة وخارجها","توثيق الساعات التطوعية","تكريم المتطوعين"],"نسبة المتعلمين المتطوعين: 60% فأكثر","سجل الساعات التطوعية"],["برنامج المبادرات المجتمعية",["مبادرات يقودها المتعلمون","قياس الأثر"],"عدد المبادرات المنفذة","تقارير المبادرات"]]},"out_conduct":{"s":"O","p":[["برنامج أنا مسؤول",["نشر قواعد السلوك بأدلة ومنشورات مبسطة","أنشطة لتعزيز المسؤولية الذاتية","متابعة الالتزام اليومي"],"انخفاض المخالفات 30%","الأدلة، سجلات السلوك"],["برنامج التوجيه النوعي",["جلسات توجيه فردية وجماعية","تحفيز الملتزمين"],"نسبة الملتزمين 95% فأكثر","سجلات التوجيه"]]},"out_selflearn":{"s":"O","p":[["برنامج أتعلم بنفسي",["مهام تعلم ذاتي أسبوعية","تدريب على مهارات البحث وإدارة الوقت","ملف إنجاز ذاتي"],"نسبة المتعلمين المنجزين للمهام: 85% فأكثر","ملفات الإنجاز"],["برنامج المهارات الحياتية",["أنشطة لمهارات الحياة","تقويم المهارات"],"تحسن المهارات 15% فأكثر","سجلات التقويم"]]},"out_culture":{"s":"O","p":[["برنامج تراثنا ولغتنا",["أنشطة عن تراث المملكة","تعزيز التحدث بالعربية الفصحى","فعاليات للتنوع الثقافي"],"نسبة المتعلمين المشاركين: 90% فأكثر","تقارير الفعاليات"],["برنامج قياس الاعتزاز الثقافي",["أداة قياس","تطوير البرامج"],"تحسن النتائج 10% فأكثر","نتائج القياس"]]},"bldg_spec":{"s":"E","p":[["برنامج مطابقة المبنى للمواصفات",["حصر ملاحظات المبنى وفق قائمة الاشتراطات","رفع الاحتياجات لإدارة التعليم ومتابعتها","تحسين المظهر الحضاري للمبنى"],"نسبة استيفاء الاشتراطات: 100%","قائمة الحصر، المخاطبات، صور قبل وبعد"],["برنامج جودة الخدمات المساندة",["تقويم الخدمات المساندة دوريًّا","معالجة القصور"],"نسبة المعالجة: 100%","تقارير التقويم"]]},"bldg_org":{"s":"E","p":[["برنامج تنظيم البيئة المدرسية",["إعادة تنظيم الأثاث والتجهيزات وفق الأعداد والمرحلة","توفير ممرات ومنحدرات لذوي الإعاقة","لوحات إرشادية واضحة"],"نسبة المرافق الميسرة الوصول: 100%","مخطط التنظيم، صور التنفيذ"],["برنامج البيئة الجاذبة",["تحسين الألوان والأركان","قياس رضا المتعلمين"],"رضا المتعلمين 90% فأكثر","نتائج القياس"]]},"labs":{"s":"E","p":[["برنامج تجهيز الفصول والمعامل",["حصر تجهيزات الفصول والمعامل ومقارنتها بالمعايير","استكمال النواقص ورفع الاحتياج","جدولة تفعيل المعامل"],"نسبة اكتمال التجهيزات: 100%","قوائم الجرد، جداول التفعيل"],["برنامج تفعيل المعامل",["حصص عملية منتظمة","متابعة التفعيل"],"نسبة تفعيل المعامل: 90% فأكثر","سجلات الاستخدام"]]},"facilities":{"s":"E","p":[["برنامج تهيئة المرافق والخدمات المساندة",["حصر المرافق والخدمات المساندة وتحديد النواقص","تهيئة المرافق لذوي الإعاقة وتيسير الوصول","تجهيز مرافق الأنشطة التعليمية والرياضية"],"نسبة المرافق المهيأة: 100%","قائمة الحصر، المخاطبات، صور التنفيذ"],["برنامج متابعة جودة المرافق",["تقويم دوري للمرافق","معالجة الملاحظات في وقتها"],"نسبة الملاحظات المعالجة: 100%","سجلات المتابعة"]]},"safety":{"s":"E","p":[["برنامج سلامتي أولًا",["فحص متطلبات الأمن والسلامة وفق قائمة تحقق","تنفيذ خطة الإخلاء والتدريب عليها","توعية المتعلمين بالمخاطر المحتملة"],"نسبة استيفاء متطلبات السلامة: 100%","قائمة التحقق، تقارير الإخلاء"],["برنامج متابعة السلامة اليومية",["متابعة الدخول والخروج","تقارير السلامة الشهرية"],"عدد الحوادث: صفر","سجلات المتابعة"]]},"maintenance":{"s":"E","p":[["برنامج الصيانة الدورية",["إعداد جدول صيانة وقائية","رصد الأعطال ومعالجتها","متابعة عقود الصيانة"],"نسبة الأعطال المعالجة في وقتها: 95% فأكثر","جدول الصيانة، سجل البلاغات"],["برنامج البلاغات السريعة",["نموذج بلاغ رقمي","متابعة زمن الاستجابة"],"متوسط زمن الاستجابة أقل من 48 ساعة","سجل البلاغات"]]},"cleaning":{"s":"E","p":[["برنامج مدرستي نظيفة",["جدول نظافة يومي للمرافق","متابعة يومية بقائمة تحقق","حملات توعية بالمحافظة على النظافة"],"نسبة الالتزام بجدول النظافة: 100%","الجدول، قوائم التحقق"],["برنامج شركاء النظافة",["مسابقة الفصل الأنظف","إشراك المتعلمين"],"رضا المجتمع المدرسي 90% فأكثر","نتائج المسابقة"]]}}};
+normalizeIndicatorCatalog(REF);
+/* ===== المرجع ===== */
+const SEED=[];
+const STATUS=['','لم يبدأ','قيد التنفيذ','منفذ','متأخر'];
+const DECISIONS=['','الاستمرار كما هو','الاستمرار مع التعديل','التعميم على المدرسة','الإيقاف'];
+const TYPES=['برنامج','مبادرة','ورشة','مشروع','مسابقة','برنامج مصاحب'];
+const VIEWS={card:'بطاقة البرنامج',follow:'بطاقة متابعة التنفيذ',impact:'استمارة قياس الأثر',imp:'خطة تحسين البرنامج'};
+const SURVEY={
+ s:['استفدت من البرنامج في تحسين تعلمي','كانت الأنشطة واضحة ومناسبة لي','لاحظت تحسنًا لديّ في المهارة المستهدفة','أرغب في استمرار البرنامج'],
+ t:['حقق البرنامج أهدافه المعلنة','انعكس البرنامج على ممارساتي الصفية','لاحظت تحسنًا في أداء الطلاب في المهارة المستهدفة','أوصي باستمرار البرنامج']
+};
+const PLAN_NAME='';
+
+/* ===== أدوات النص والمطابقة ===== */
+function nrm(s){return (s||'').normalize('NFKC').replace(/[ً-ٰٟـ]/g,'').replace(/[إأآٱ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/ؤ/g,'و').replace(/ئ/g,'ي').replace(/[^ء-ي0-9 ]/g,' ').replace(/\s+/g,' ').trim()}
+function grams(s){s=nrm(s).replace(/ /g,'');const m=new Map();for(let i=0;i<s.length-1;i++){const b=s.substr(i,2);m.set(b,(m.get(b)||0)+1)}return m}
+function dice(a,b){const A=grams(a),B=grams(b);let x=0,na=0,nb=0;A.forEach(v=>na+=v);B.forEach(v=>nb+=v);A.forEach((v,k)=>{if(B.has(k))x+=Math.min(v,B.get(k))});return na+nb?2*x/(na+nb):0}
+const stem=w=>w.replace(/^(وال|بال|كال|فال|لل|ال)/,'').replace(/(ات|ون|ين|يه|ه)$/,'');
+const STOP=new Set(['برنامج','مبادره','ورشه','يهدف','الي','علي','في','من','عن','مع','التي','الذي','خلال','بين','لدي','المدرسه','الطلاب','الطالبات','الطلبه']);
+
+/* ===== الحالة ===== */
+function seedProgs(){
+  return SEED.map(c=>({id:c.id,seed:1,name:c.name,type:c.type,parent:PLAN_NAME,code:c.code,
+    strat:'',op:'تنمية مهارات التفكير العليا لدى الطلاب، ورفع مستوى المؤشر '+c.code,
+    desc:c.goal,mech:c.mech,start:c.start,end:c.end,audience:c.audience,reqs:'مستلزمات مادية وإمكانات بشرية',
+    main:c.owner,support:c.team,external:'',kpi:c.kpi,unit:c.unit,target:c.target,baseline:'',bdate:'',bsrc:c.bsrc,tool:c.tool,evidence:c.evidence,survey:c.who==='t'?'think_t':'think_s'}));
+}
+const blankF=()=>({no:'1',date:'',by:'',current:'',steps:{},obst:'',fix:[{act:'',who:'',due:''},{act:'',who:'',due:''}]});
+const blankImp=()=>({goal:'100',by:'',why:'',actions:[],support:'',r1:'',r2:'',gen:''});
+const blankI=()=>({date:'',team:'',post:'',benefT:'',benefA:'',survey:{},q:{},evid:'',str:'',imp:'',dec:'',recs:''});
+function defaults(){
+  const st={m:{dept:'',school:'',year:'1448هـ',stage:'gen',strat:'تحسين جودة التعليم والتعلم ونواتجه وفق معايير التقويم المدرسي',coord:'',deputy:'',leader:''},progs:seedProgs(),f:{},i:{}};
+  st.imp={};st.progs.forEach(p=>{st.f[p.id]=blankF();st.i[p.id]=blankI();st.imp[p.id]=blankImp()});return st;
+}
+function deepMerge(base,saved){
+  if(!saved||typeof saved!=='object')return base;
+  for(const k of Object.keys(saved)){const b=base[k],s=saved[k];
+    if(b&&typeof b==='object'&&!Array.isArray(b)&&s&&typeof s==='object'&&!Array.isArray(s))deepMerge(b,s);
+    else if(Array.isArray(b)&&Array.isArray(s)){b.forEach((it,j)=>{if(s[j]&&typeof it==='object')deepMerge(it,s[j])})}
+    else if(typeof s==='string')base[k]=s;
+    else if(b===undefined&&s!=null)base[k]=s;}
+  return base;
+}
+const KEY='mufakkiroon-forms-v3';
+const HOST=(()=>{try{return window.parent&&window.parent!==window&&window.parent.PlanBridge?window.parent.PlanBridge:null}catch(e){return null}})();
+if(!HOST){document.body.textContent='افتح بناء البرامج من داخل الخطة التشغيلية في المنصة.';throw new Error('PLAN_ADDON_HOST_REQUIRED');}
+if(HOST)document.documentElement.setAttribute('data-theme','light');
+let state;
+function ensureForms(){
+  state.progs.forEach(p=>{
+    state.f[p.id]=deepMerge(blankF(),state.f[p.id]||{});
+    state.i[p.id]=deepMerge(blankI(),state.i[p.id]||{});
+    const im=state.imp[p.id];state.imp[p.id]=deepMerge(blankImp(),im||{});if(im&&Array.isArray(im.actions))state.imp[p.id].actions=im.actions;
+  });
+}
+if(HOST){state=HOST.builderState();ensureForms();}
+else{
+state=defaults();
+try{
+  const raw=localStorage.getItem(KEY);
+  if(raw){const sv=JSON.parse(raw);const st=defaults();deepMerge(st.m,sv.m);
+    if(Array.isArray(sv.progs)){st.progs=sv.progs.map(p=>Object.assign({},(seedProgs().find(x=>x.id===p.id)||{}),p));}
+    st.progs.forEach(p=>{st.f[p.id]=deepMerge(blankF(),(sv.f||{})[p.id]);st.i[p.id]=deepMerge(blankI(),(sv.i||{})[p.id]);const im=(sv.imp||{})[p.id];st.imp[p.id]=deepMerge(blankImp(),im);if(im&&Array.isArray(im.actions))st.imp[p.id].actions=im.actions});
+    state=st;}
+  else{const old=localStorage.getItem('mufakkiroon-forms-v2');
+    if(old){const o=JSON.parse(old);deepMerge(state.m,o.m||{});
+      state.progs.forEach(p=>{const c=(o.c||{})[p.id];if(c){['mech','start','end','audience','kpi','unit','target','tool','baseline','bdate','bsrc','evidence'].forEach(k=>{if(typeof c[k]==='string')p[k]=c[k]});if(c.goal)p.desc=c.goal;if(c.owner)p.main=c.owner;if(c.team)p.support=c.team}
+        deepMerge(state.f[p.id],(o.f||{})[p.id]);deepMerge(state.i[p.id],(o.i||{})[p.id])});}}
+}catch(e){}
+}
+let LOGO='';try{LOGO=HOST?HOST.getLogo():(localStorage.getItem(KEY+'-logo')||'')}catch(e){}
+let saveT=null;
+function save(){if(HOST){HOST.changed();return}clearTimeout(saveT);saveT=setTimeout(()=>{try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){}},300)}
+const P=id=>state.progs.find(p=>p.id===id);
+function getP(path){const ks=path.split('.');let o=state;if(ks[0]==='P'){o=P(ks[1]);ks.splice(0,2)}return ks.reduce((x,k)=>x==null?x:x[k],o)}
+function setP(path,v){const ks=path.split('.');let o=state;if(ks[0]==='P'){o=P(ks[1]);ks.splice(0,2)}const last=ks.pop();for(const k of ks){if(o[k]==null||typeof o[k]!=='object')o[k]={};o=o[k]}o[last]=v}
+
+/* ===== المؤشرات ===== */
+const CAT=()=>state.m.stage==='sec'?Object.assign({},REF.GEN,REF.SEC):REF.GEN;
+const indText=c=>{const x=CAT()[c];return x?x[1]:''};
+const indTopic=c=>{const x=CAT()[c];return x?x[0]:''};
+const domOf=c=>c?REF.DOM[c.split('-')[0]]||'':'';
+const stdKey=c=>c?c.split('-').slice(0,2).join('-'):'';
+const stdOf=c=>REF.STD[stdKey(c)]||'';
+function supOf(c){const k=REF.KB[indTopic(c)];const s=k&&REF.SUP[k.s];return s?{name:s[0],owner:s[1]}:{name:'',owner:''}}
+const codeSort=(a,b)=>{const x=a.split('-').map(Number),y=b.split('-').map(Number);for(let i=0;i<4;i++)if(x[i]!==y[i])return x[i]-y[i];return 0};
+const allCodes=()=>Object.keys(CAT()).sort(codeSort);
+
+function matchIndicators(text){
+  const T=nrm(text);if(T.replace(/ /g,'').length<3)return [];
+  const padded=' '+T+' ';
+  const words=[...new Set(T.split(' ').filter(w=>w.length>2&&!STOP.has(w)).map(stem).filter(w=>w.length>2))];
+  const out=[];
+  for(const code of allCodes()){
+    const [topic,itext]=CAT()[code];let score=0;const hits=[];
+    for(const k of (REF.KW[topic]||[])){if(padded.includes(k)){score+=2+k.length/5;hits.push(k)}}
+    const kb=REF.KB[topic];
+    if(kb)for(const p of kb.p){score+=dice(T,p[0]+' '+p[1].join(' '))*3}
+    score+=dice(T,itext)*5;
+    const iw=new Set(nrm(itext).split(' ').map(stem));
+    for(const w of words)if(iw.has(w)){score+=1.2;if(!hits.includes(w))hits.push(w)}
+    out.push({code,score,hits});
+  }
+  out.sort((a,b)=>b.score-a.score);
+  return out.slice(0,5).filter(r=>r.score>1.2);
+}
+let TOPS=0;const fitOf=s=>s>=6&&s>=TOPS*0.8?['hi','مناسب جدًا']:s>=3&&s>=TOPS*0.55?['md','مناسب']:['lo','محتمل'];
+
+/* ===== أدوات العرض ===== */
+const esc=s=>String(s??'').replace(/[&<>"]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]));
+const num=v=>{if(v==null)return null;const t=String(v).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[%٪\s]/g,'').replace('٫','.');if(t==='')return null;const n=parseFloat(t);return isFinite(n)?n:null};
+const fmt=n=>n==null?'—':(Math.round(n*10)/10).toLocaleString('en-US');
+const pct=n=>n==null?'—':fmt(n)+'%';
+const DAY=864e5;
+const toD=s=>{if(!s||!/^\d{4}-\d{2}-\d{2}$/.test(s))return null;const d=new Date(s+'T12:00:00');return isNaN(d)?null:d};
+const iso=d=>d.toISOString().slice(0,10);
+let hijriF=null,gregF=null;
+try{hijriF=new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura-nu-latn',{day:'numeric',month:'long',year:'numeric'})}catch(e){}
+try{gregF=new Intl.DateTimeFormat('ar-EG-u-nu-latn',{day:'numeric',month:'short',year:'numeric'})}catch(e){}
+const hij=s=>{const d=toD(s);if(!d||!hijriF)return '';try{return hijriF.format(d)}catch(e){return ''}};
+const greg=s=>{const d=toD(s);if(!d)return '';try{return gregF?gregF.format(d):s}catch(e){return s}};
+function durText(id){const p=P(id);const a=toD(p.start),b=toD(p.end);if(!a||!b||b<a)return '—';const days=Math.round((b-a)/DAY)+1;const w=Math.round(days/7);return w>=1?`${w} أسبوعًا (${days} يومًا)`:`${days} يومًا`}
+const today=()=>{const d=new Date();d.setHours(12,0,0,0);return d};
+const whoOf=p=>/^(ال)?معلم/.test((p.audience||'').trim())||/^think_t$/.test(p.survey||'')?'t':'s';
+const surveyKey=p=>{const k=p.survey==='think_t'?'t':p.survey==='think_s'?'s':p.survey;return SURVEY[k]?k:whoOf(p)};
+
+/* المتابعة والقياس */
+function steps(id){return String(P(id).mech||'').split('\n').map(s=>s.trim()).filter(Boolean)}
+function stepRec(id,k){const s=state.f[id].steps;if(!s[k])s[k]={due:'',status:'',pct:'',ev:'',note:''};return s[k]}
+function stepDue(id,k,n){const r=stepRec(id,k);if(r.due)return r.due;const p=P(id);const a=toD(p.start),b=toD(p.end);if(!a||!b||b<a)return '';return iso(new Date(a.getTime()+(b-a)*(k+1)/n))}
+function completion(id){const st=steps(id);if(!st.length)return null;let any=false;
+  const vals=st.map((_,k)=>{const r=stepRec(id,k);let v=num(r.pct);if(v==null&&r.status==='منفذ')v=100;if(v!=null)any=true;return v==null?0:Math.max(0,Math.min(100,v))});
+  return any?vals.reduce((x,y)=>x+y,0)/vals.length:0}
+function elapsed(id){const p=P(id);const a=toD(p.start),b=toD(p.end);if(!a||!b||b<=a)return null;const ref=toD(state.f[id].date)||today();return Math.max(0,Math.min(100,(ref-a)/(b-a)*100))}
+function planStatus(id){const e=elapsed(id),c=completion(id);
+  if(e==null)return {t:'حدد البداية والنهاية',c:'j-na'};
+  if(c>=100)return {t:'مكتمل',c:'j-ok'};
+  if(e<=0&&!c)return {t:'لم يبدأ بعد',c:'j-na'};
+  if(c>=e-10)return {t:'وفق الخطة',c:'j-ok'};
+  if(c>=e-25)return {t:'متأخر قليلًا',c:'j-mid'};
+  return {t:'متأخر عن الخطة',c:'j-no'}}
+const isGain=p=>p.unit==='درجة'&&/تحس|%/.test(p.target||'');
+function targetValue(id){const p=P(id);const t=num(p.target);if(t==null)return null;if(isGain(p)){const b=num(p.baseline);return b==null?null:b*(1+t/100)}return t}
+function progressTo(id,val){const p=P(id);const b=num(p.baseline),t=targetValue(id),v=num(val);if(v==null||t==null)return null;if(b!=null&&t>b)return (v-b)/(t-b)*100;return t?v/t*100:null}
+function judge(r){if(r==null)return {t:'—',c:'j-na'};return r>=90?{t:'متحقق',c:'j-ok'}:r>=60?{t:'متحقق جزئيًا',c:'j-mid'}:{t:'غير متحقق',c:'j-no'}}
+const qList=id=>{const p=P(id),base=SURVEY[surveyKey(p)]||SURVEY.s,q=state.i[id].q||{};return base.map((s,k)=>q[k]!=null&&q[k]!==''?q[k]:s)};
+function surveyRate(id,k){const s=(state.i[id].survey||{})[k]||{};const n=num(s.n),a=num(s.a);return n&&a!=null?a/n*100:null}
+function surveyAvg(id){const v=qList(id).map((_,k)=>surveyRate(id,k)).filter(x=>x!=null);return v.length?v.reduce((a,b)=>a+b,0)/v.length:null}
+function reach(id){const r=state.i[id];const t=num(r.benefT),a=num(r.benefA);return t&&a!=null?a/t*100:null}
+const tgtLabel=id=>{const p=P(id);if(!p.target)return '';if(p.unit==='درجة')return isGain(p)?'تحسّن '+String(p.target).replace(/[^\d.٠-٩]/g,'')+'%':p.target+' درجة';return String(p.target).replace('%','')+'%'};
+const valLabel=(id,v)=>{if(v==null||v==='')return '';const p=P(id);return p.unit==='درجة'?v+' درجة':String(v).replace('%','')+'%'};
+
+/* ===== حقول الورقة ===== */
+let MODE='edit';
+const fid=k=>'f-'+k.replace(/\./g,'-');
+function inp(k,o={}){const v=getP(k)??'';
+  if(MODE!=='edit')return `<span class="v">${esc(v)||'&nbsp;'}</span>`;
+  return `<input class="f${o.n?' n':''}${o.need&&!v?' need':''}" id="${fid(k)}" data-k="${k}"${o.re?' data-re="1"':''} value="${esc(v)}"${o.ph?` placeholder="${esc(o.ph)}"`:''}>`}
+function date(k,fallback,need){const v=getP(k)||fallback||'';
+  if(MODE!=='edit')return v?`${esc(greg(v))}<span class="hij">${esc(hij(v))}</span>`:'&nbsp;';
+  return `<input type="date" class="f${need&&!v?' need':''}" id="${fid(k)}" data-k="${k}" data-re="1" value="${esc(v)}"><span class="hij">${esc(hij(v))}</span>`}
+function area(k,list,o={}){const v=getP(k)??'';
+  if(MODE==='edit')return `<textarea class="f${o.need&&!v?' need':''}" id="${fid(k)}" data-k="${k}"${list||o.re?' data-re="1"':''} rows="2"${o.ph?` placeholder="${esc(o.ph)}"`:''}>${esc(v)}</textarea>`;
+  const lines=String(v).split('\n').map(x=>x.trim()).filter(Boolean);
+  if(list&&lines.length>1)return `<ul>${lines.map(l=>`<li>${esc(l)}</li>`).join('')}</ul>`;
+  return `<span class="v">${esc(v)||'&nbsp;'}</span>`}
+function sel(k,opts,re){const v=getP(k)??'';
+  if(MODE!=='edit')return `<span class="v">${esc(v)||'&nbsp;'}</span>`;
+  return `<select class="f" id="${fid(k)}" data-k="${k}"${re?' data-re="1"':''}>${opts.map(o=>`<option${o===v?' selected':''} value="${esc(o)}">${o?esc(o):'—'}</option>`).join('')}</select>`}
+function selInd(k){const v=getP(k)||'';
+  if(MODE!=='edit')return v?`<b class="cd">${esc(v)}</b> ${esc(indText(v))}`:'&nbsp;';
+  let h='',d='';for(const c of allCodes()){const dd=c.split('-')[0];if(dd!==d){h+=(d?'</optgroup>':'')+`<optgroup label="${esc(REF.DOM[dd])}">`;d=dd}h+=`<option value="${c}"${c===v?' selected':''}>${c} — ${esc(indText(c))}</option>`}
+  return `<select class="f" id="${fid(k)}" data-k="${k}" data-re="1"><option value="">— اختر المؤشر —</option>${h}</optgroup></select>`}
+const meter=(v,cls)=>v==null?'—':`<span class="bar-cell"><span class="meter${cls?' '+cls:''}"><i style="width:${Math.max(0,Math.min(100,v))}%"></i></span><b>${pct(v)}</b></span>`;
+const J=j=>`<span class="${j.c}">${esc(j.t)}</span>`;
+const miss=t=>`<span class="miss">${esc(t)}</span>`;
+
+/* ===== أجزاء مشتركة ===== */
+function head(title,sub){
+  const m=state.m;
+  return `<div class="s-head">
+    <div class="r">المملكة العربية السعودية<br>وزارة التعليم<br>${esc(m.dept)||'الإدارة العامة للتعليم'}<br>${esc(m.school)||'المدرسة: ..................'}</div>
+    <div class="c">${LOGO?`<img class="logo" src="${LOGO}" alt="الشعار">`:''}<div class="k">خطة التحسين المدرسي · الخطة التشغيلية</div><h3>${esc(title)}</h3>${sub?`<div class="pn">${esc(sub)}</div>`:''}</div>
+    <div class="l"><b>العام الدراسي:</b> ${esc(m.year)||'..........'}<br><b>تاريخ الطباعة:</b> ${esc(hij(iso(today())))}</div>
+  </div>`;
+}
+function sign(cols){return `<table class="sign"><tr>${cols.map(c=>`<th>${esc(c[0])}</th>`).join('')}</tr><tr>${cols.map(c=>`<td>الاسم: ${esc(c[1]||'')}<br>التوقيع:</td>`).join('')}</tr></table>`}
+const foot=()=>`<div class="s-foot"><span>نموذج بناء برامج الخطط التشغيلية</span><span>${esc(state.m.school)}</span></div>`;
+function idBlock(p){
+  return `<div class="ind"><span class="lbl">المؤشر المرتبط</span><span class="code">${esc(p.code)||'—'}</span><span class="txt">${esc(indText(p.code))||miss('لم يُربط البرنامج بمؤشر')}</span><span class="lbl" style="margin-inline-start:auto">${esc(domOf(p.code))}${p.code?' › ':''}${esc(stdOf(p.code))}</span></div>
+  <table>
+    <tr><td class="k">مسؤول التنفيذ</td><td>${esc(p.main)||miss('غير محدد')}</td><td class="k">الجهة المساندة</td><td>${esc(p.support)}</td><td class="k">بداية التنفيذ</td><td>${p.start?esc(greg(p.start))+`<span class="hij">${esc(hij(p.start))}</span>`:miss('غير محدد')}</td><td class="k">نهاية التنفيذ</td><td>${p.end?esc(greg(p.end))+`<span class="hij">${esc(hij(p.end))}</span>`:miss('غير محدد')}</td></tr>
+    <tr><td class="k">مؤشر تحقق البرنامج</td><td colspan="3">${esc(p.kpi)||miss('غير محدد')}</td><td class="k">خط الأساس</td><td class="big">${p.baseline?esc(valLabel(p.id,p.baseline)):miss('لم يُدخل بعد')}</td><td class="k">المستهدف</td><td class="big">${esc(tgtLabel(p.id))||miss('غير محدد')}</td></tr>
+  </table>`;
+}
+
+/* ===== بطاقة البرنامج (وفق النموذج الاستدلالي) ===== */
+function cardHeader(p,K){
+  return `<table class="hdr">
+    <tr><td class="k">المجال</td><td colspan="5">${esc(domOf(p.code))||miss('يُحدد باختيار المؤشر')}</td></tr>
+    <tr><td class="k">المعيار</td><td colspan="5">${p.code?esc(stdKey(p.code))+' '+esc(stdOf(p.code)):miss('يُحدد باختيار المؤشر')}</td></tr>
+    <tr><td class="k">المؤشر</td><td colspan="5">${selInd(K+'code')}</td></tr>
+    <tr><td class="k">الهدف الاستراتيجي</td><td colspan="5">${MODE!=='edit'&&!p.strat?esc(state.m.strat):inp(K+'strat',{ph:state.m.strat})}</td></tr>
+    <tr><td class="k">الهدف التشغيلي</td><td colspan="5">${inp(K+'op')}</td></tr>
+    <tr><td class="k">البرنامج الرئيس</td><td>${inp(K+'parent',{re:1})}</td><td class="k sm">خط الأساس</td><td class="num">${inp(K+'baseline',{n:1,need:1,ph:'القيمة الحالية'})}</td><td class="k sm">المستهدف</td><td class="num">${inp(K+'target',{n:1,need:1})}</td></tr>
+  </table>`;
+}
+const MAIN_HEAD=`<colgroup><col style="width:3%"><col style="width:9%"><col style="width:14%"><col style="width:16%"><col style="width:7%"><col style="width:7%"><col style="width:8%"><col style="width:7%"><col style="width:8%"><col style="width:7%"><col style="width:6%"><col style="width:8%"></colgroup><thead><tr><th rowspan="2" class="num">م</th><th rowspan="2">اسم البرنامج</th><th rowspan="2">وصف البرنامج</th><th rowspan="2">أساليب التنفيذ</th><th colspan="2" class="num">تاريخ التنفيذ</th><th rowspan="2">الفئة المستهدفة</th><th rowspan="2">المتطلبات</th><th colspan="3" class="num">الجهة المنفذة</th><th rowspan="2">مؤشر تحقق البرنامج</th></tr>
+<tr><th class="num">من</th><th class="num">إلى</th><th>الرئيسة</th><th>المساندة</th><th>الدعم الخارجي</th></tr></thead>`;
+function mainRow(p,n,K){
+  return `<tr><td class="num">${n}</td><td><b>${MODE==='edit'&&K?inp(K+'name',{re:1}):esc(p.name)}</b><span class="hij">${esc(p.type)}${K?'':' · '+esc(p.code)}</span></td>
+  <td>${K?area(K+'desc'):esc(p.desc)}</td><td>${K?area(K+'mech',true):area('P.'+p.id+'.mech',true)}</td>
+  <td class="sm">${K?date(K+'start','',1):date('P.'+p.id+'.start')}</td><td class="sm">${K?date(K+'end','',1):date('P.'+p.id+'.end')}</td>
+  <td>${K?area(K+'audience',false,{re:1}):esc(p.audience)}</td><td>${K?area(K+'reqs'):esc(p.reqs)}</td>
+  <td>${K?inp(K+'main',{need:1,ph:'افصل بين المنفذين بفاصلة «،»'}):esc(p.main)}</td><td>${K?inp(K+'support'):esc(p.support)}</td><td>${K?inp(K+'external'):esc(p.external)}</td>
+  <td>${K?area(K+'kpi',false,{need:1}):esc(p.kpi)}${K?'':`<span class="hij">خط الأساس: ${esc(valLabel(p.id,p.baseline))||'—'} · المستهدف: ${esc(tgtLabel(p.id))||'—'}</span>`}</td></tr>`;
+}
+function sheetCard(p){
+  const K=`P.${p.id}.`,sup=supOf(p.code);
+  return `<section class="sheet">${head(`بطاقة ${p.type}`,p.name)}
+  ${cardHeader(p,K)}
+  <table class="main">${MAIN_HEAD}<tbody>${mainRow(p,1,K)}</tbody></table>
+  <div class="cols"><div>
+  <table>
+    <tr><td class="k">النوع</td><td>${sel(K+'type',TYPES)}</td><td class="k">مدة التنفيذ</td><td><b data-d="dur">${esc(durText(p.id))}</b></td></tr>
+    <tr><td class="k">أداة القياس</td><td>${inp(K+'tool')}</td><td class="k">الوحدة</td><td>${sel(K+'unit',['%','درجة'],1)}</td></tr>
+    <tr><td class="k">مصدر خط الأساس</td><td>${inp(K+'bsrc')}</td><td class="k">تاريخ قياسه</td><td class="sm">${date(K+'bdate')}</td></tr>
+    <tr><td class="k">الشواهد</td><td colspan="3">${area(K+'evidence')}</td></tr>
+  </table>
+  ${sup.name?`<p class="note">المجال الإشرافي للمؤشر: ${esc(sup.name)} · الجهة المسؤولة وفق المرجع: ${esc(sup.owner)}</p>`:''}
+  </div><div>
+  ${sign([['مسؤول التنفيذ',p.main],['وكيل الشؤون التعليمية',state.m.deputy],['قائد المدرسة',state.m.leader]])}
+  </div></div>
+  <div class="grow"></div>
+  ${foot()}</section>`;
+}
+function groups(){
+  const g=new Map();
+  [...state.progs].sort((a,b)=>codeSort(a.code||'9-9-9-9',b.code||'9-9-9-9')).forEach(p=>{const k=(p.parent||'برامج أخرى')+'|'+(stdKey(p.code)||'—');if(!g.has(k))g.set(k,[]);g.get(k).push(p)});
+  return [...g.entries()];
+}
+function sheetCardGroups(){
+  return groups().map(([k,list])=>{const p=list[0],codes=[...new Set(list.map(x=>x.code).filter(Boolean))];
+    return `<section class="sheet">${head('بطاقة البرامج',p.parent||'')}
+    <table class="hdr">
+      <tr><td class="k">المجال</td><td colspan="3">${esc(domOf(p.code))||miss('—')}</td></tr>
+      <tr><td class="k">المعيار</td><td colspan="3">${p.code?esc(stdKey(p.code))+' '+esc(stdOf(p.code)):miss('—')}</td></tr>
+      <tr><td class="k">المؤشرات</td><td colspan="3">${codes.map(c=>`<b class="cd">${c}</b> ${esc(indText(c))}`).join('<br>')||miss('—')}</td></tr>
+      <tr><td class="k">الهدف الاستراتيجي</td><td colspan="3">${esc(p.strat||state.m.strat)}</td></tr>
+      <tr><td class="k">الهدف التشغيلي</td><td colspan="3">${[...new Set(list.map(x=>x.op).filter(Boolean))].map(esc).join('<br>')||miss('—')}</td></tr>
+      <tr><td class="k">البرنامج الرئيس</td><td>${esc(p.parent)}</td><td class="k sm">عدد البرامج</td><td class="num">${list.length}</td></tr>
+    </table>
+    <table class="main th-top">${MAIN_HEAD}<tbody>${list.map((x,n)=>mainRow(x,n+1,'')).join('')}</tbody></table>
+    <div class="grow"></div>
+    ${sign([['منسق الخطة',state.m.coord],['وكيل الشؤون التعليمية',state.m.deputy],['قائد المدرسة',state.m.leader]])}
+    ${foot()}</section>`}).join('');
+}
+
+/* ===== بطاقة متابعة التنفيذ ===== */
+function sheetFollow(p){
+  const id=p.id,f=`f.${id}.`,st=steps(id);
+  return `<section class="sheet">${head('بطاقة متابعة التنفيذ',`${p.type}: ${p.name}`)}
+  ${idBlock(p)}
+  <table><tr><td class="k">رقم المتابعة</td><td>${inp(f+'no',{n:1})}</td><td class="k">تاريخ المتابعة</td><td>${date(f+'date')}</td><td class="k">القائم بالمتابعة</td><td>${inp(f+'by')}</td></tr></table>
+  <div class="sec">إجراءات التنفيذ</div>
+  <table>
+    <tr><th class="num">م</th><th>الإجراء</th><th>الموعد المخطط</th><th>الحالة</th><th class="num">الإنجاز %</th><th>الشاهد</th><th>ملاحظات</th></tr>
+    ${st.length?st.map((s,k)=>{stepRec(id,k);const r=`f.${id}.steps.${k}.`;return `<tr><td class="num">${k+1}</td><td>${esc(s)}</td><td class="sm">${date(r+'due',stepDue(id,k,st.length))}</td><td>${sel(r+'status',STATUS,1)}</td><td class="num">${inp(r+'pct',{n:1})}</td><td>${inp(r+'ev')}</td><td>${inp(r+'note')}</td></tr>`}).join(''):`<tr><td colspan="7">${miss('أضف «أساليب التنفيذ» في بطاقة البرنامج لتظهر هنا إجراءاته')}</td></tr>`}
+  </table>
+  <p class="note">الإجراءات مأخوذة من «أساليب التنفيذ» في بطاقة البرنامج، والمواعيد موزعة تلقائيًا بين البداية والنهاية ويمكن تعديلها. الإجراء المنفذ دون نسبة يُحسب 100%.</p>
+  <div class="cols"><div>
+  <div class="sec">مؤشرات المتابعة (تُحسب تلقائيًا)</div>
+  <table>
+    <tr><th>الزمن المنقضي من المدة</th><th>نسبة الإنجاز الفعلية</th><th>سير التنفيذ</th></tr>
+    <tr><td data-h="el">${meter(elapsed(id),'t')}</td><td data-h="cp">${meter(completion(id))}</td><td data-h="ps">${J(planStatus(id))}</td></tr>
+  </table>
+  <table>
+    <tr><th class="num">خط الأساس</th><th class="num">القراءة الحالية</th><th class="num">المستهدف</th><th>التقدم نحو المستهدف</th></tr>
+    <tr><td class="num big">${p.baseline?esc(valLabel(id,p.baseline)):miss('—')}</td><td class="num">${inp(f+'current',{n:1})}</td><td class="num big">${esc(tgtLabel(id))}</td><td data-h="pg">${meter(progressTo(id,state.f[id].current))}</td></tr>
+  </table>
+  </div><div>
+  <div class="sec">المعوقات والإجراءات التصحيحية</div>
+  <table><tr><td class="k">المعوقات</td><td colspan="2">${area(f+'obst')}</td></tr>
+  <tr><th>الإجراء التصحيحي</th><th>المسؤول</th><th>الموعد</th></tr>
+  ${state.f[id].fix.map((_,j)=>`<tr><td>${inp(f+'fix.'+j+'.act')}</td><td>${inp(f+'fix.'+j+'.who')}</td><td class="sm">${date(f+'fix.'+j+'.due')}</td></tr>`).join('')}</table>
+  ${sign([['القائم بالمتابعة',state.f[id].by],['مسؤول التنفيذ',p.main],['قائد المدرسة',state.m.leader]])}
+  </div></div>
+  <div class="grow"></div>
+  ${foot()}</section>`;
+}
+function sheetFollowAll(){
+  const L=[...state.progs].sort((a,b)=>codeSort(a.code||'9-9-9-9',b.code||'9-9-9-9'));
+  const v=L.map(p=>completion(p.id)).filter(x=>x!=null);const cnt=t=>L.filter(p=>planStatus(p.id).t===t).length;
+  return `<section class="sheet">${head('بطاقة متابعة التنفيذ','ملخص جميع البرامج')}
+  <table class="th-top"><thead><tr><th>البرنامج</th><th class="num">المؤشر</th><th>مسؤول التنفيذ</th><th>مدة التنفيذ</th><th>الزمن المنقضي</th><th>الإنجاز</th><th>سير التنفيذ</th></tr></thead><tbody>
+  ${L.map(p=>`<tr><td>${esc(p.name)}<span class="tp"> (${esc(p.type)})</span></td><td class="code">${esc(p.code)}</td><td>${esc(p.main)}</td><td class="sm">${esc(greg(p.start))} – ${esc(greg(p.end))}</td><td>${meter(elapsed(p.id),'t')}</td><td>${meter(completion(p.id))}</td><td>${J(planStatus(p.id))}</td></tr>`).join('')}</tbody></table>
+  <table><tr><th class="num">متوسط الإنجاز</th><th class="num">وفق الخطة أو مكتمل</th><th class="num">متأخر</th><th class="num">لم يبدأ</th></tr>
+  <tr><td class="num big">${pct(v.length?v.reduce((a,b)=>a+b,0)/v.length:null)}</td><td class="num">${cnt('وفق الخطة')+cnt('مكتمل')}</td><td class="num">${cnt('متأخر قليلًا')+cnt('متأخر عن الخطة')}</td><td class="num">${cnt('لم يبدأ بعد')}</td></tr></table>
+  <p class="note">يُحدَّث الملخص تلقائيًا من بطاقات متابعة البرامج. مرجع الزمن المنقضي هو تاريخ آخر متابعة لكل برنامج، أو تاريخ اليوم إن لم يُدخل.</p>
+  <div class="grow"></div>
+  ${sign([['منسق الخطة',state.m.coord],['وكيل الشؤون التعليمية',state.m.deputy],['قائد المدرسة',state.m.leader]])}
+  ${foot()}</section>`;
+}
+
+/* ===== استمارة قياس الأثر ===== */
+function sheetImpact(p){
+  const id=p.id,i=`i.${id}.`,L=qList(id),r=progressTo(id,state.i[id].post);
+  return `<section class="sheet">${head('استمارة قياس الأثر',`${p.type}: ${p.name}`)}
+  ${idBlock(p)}
+  <div class="cols"><div>
+  <table><tr><td class="k">تاريخ القياس</td><td>${date(i+'date')}</td><td class="k">فريق القياس</td><td>${inp(i+'team')}</td></tr></table>
+  <div class="sec">أولًا: الأثر الكمي على المؤشر</div>
+  <table>
+    <tr><th class="num">خط الأساس</th><th class="num">القياس البعدي</th><th class="num">التغيّر</th><th class="num">المستهدف</th></tr>
+    <tr><td class="num big">${p.baseline?esc(valLabel(id,p.baseline)):miss('—')}</td><td class="num">${inp(i+'post',{n:1,need:1})}</td>
+    <td class="num" data-h="ch">${(()=>{const b=num(p.baseline),q=num(state.i[id].post);return b!=null&&q!=null?(q-b>=0?'+':'')+fmt(q-b):'—'})()}</td><td class="num big">${esc(tgtLabel(id))}</td></tr>
+    <tr><th colspan="2">نسبة تحقق المستهدف</th><th colspan="2">الحكم</th></tr>
+    <tr><td colspan="2" data-h="rt">${meter(r)}</td><td colspan="2" data-h="jd">${J(judge(r))}</td></tr>
+  </table>
+  <p class="note">نسبة التحقق = (البعدي − خط الأساس) ÷ (المستهدف − خط الأساس) × 100. متحقق من 90%، ومتحقق جزئيًا من 60% إلى 89%، وغير متحقق دون 60%.</p>
+  <div class="sec">ثانيًا: الوصول إلى المستفيدين</div>
+  <table><tr><th class="num">العدد المستهدف</th><th class="num">العدد الفعلي</th><th>نسبة الوصول</th></tr>
+  <tr><td class="num">${inp(i+'benefT',{n:1})}</td><td class="num">${inp(i+'benefA',{n:1})}</td><td data-h="rc">${meter(reach(id))}</td></tr></table>
+  </div><div>
+  <div class="sec">ثالثًا: استطلاع رأي المستفيدين (${whoOf(p)==='t'?'المعلمون':'الطلاب'})</div>
+  <table><tr><th class="num">م</th><th>العبارة</th><th class="num">المستجيبون</th><th class="num">الموافقون</th><th>نسبة الموافقة</th></tr>
+  ${L.map((s,k)=>`<tr><td class="num">${k+1}</td><td>${MODE==='edit'?`<input class="f" id="${fid(i+'q.'+k)}" data-k="${i}q.${k}" value="${esc(s)}">`:esc(s)}</td><td class="num">${inp(i+'survey.'+k+'.n',{n:1})}</td><td class="num">${inp(i+'survey.'+k+'.a',{n:1})}</td><td data-h="sv${k}">${meter(surveyRate(id,k))}</td></tr>`).join('')}
+  <tr><td colspan="4"><b>متوسط الموافقة</b></td><td data-h="sa">${meter(surveyAvg(id))}</td></tr></table>
+  <div class="sec">رابعًا: الأدلة والقرار</div>
+  <table>
+    <tr><td class="k">أدلة الأثر وشواهده</td><td colspan="3">${area(i+'evid')}</td></tr>
+    <tr><td class="k">نقاط القوة</td><td>${area(i+'str')}</td><td class="k">جوانب التحسين</td><td>${area(i+'imp')}</td></tr>
+    <tr><td class="k">قرار الفريق</td><td>${sel(i+'dec',DECISIONS)}</td><td class="k">التوصيات</td><td>${area(i+'recs')}</td></tr>
+  </table>
+  ${sign([['فريق القياس',state.i[id].team],['مسؤول التنفيذ',p.main],['قائد المدرسة',state.m.leader]])}
+  </div></div>
+  <div class="grow"></div>
+  ${foot()}</section>`;
+}
+function sheetImpactAll(){
+  const L=[...state.progs].sort((a,b)=>codeSort(a.code||'9-9-9-9',b.code||'9-9-9-9'));
+  const js=L.map(p=>judge(progressTo(p.id,state.i[p.id].post)).t);const n=t=>js.filter(x=>x===t).length;
+  return `<section class="sheet">${head('استمارة قياس الأثر','ملخص أثر جميع البرامج')}
+  <table class="th-top"><thead><tr><th>البرنامج</th><th class="num">المؤشر</th><th class="num">خط الأساس</th><th class="num">البعدي</th><th class="num">المستهدف</th><th>التحقق</th><th>الحكم</th><th>رضا المستفيدين</th></tr></thead><tbody>
+  ${L.map(p=>{const r=progressTo(p.id,state.i[p.id].post);return `<tr><td>${esc(p.name)}</td><td class="code">${esc(p.code)}</td><td class="num">${esc(valLabel(p.id,p.baseline))||'—'}</td><td class="num">${esc(valLabel(p.id,state.i[p.id].post))||'—'}</td><td class="num">${esc(tgtLabel(p.id))||'—'}</td><td>${meter(r)}</td><td>${J(judge(r))}</td><td>${meter(surveyAvg(p.id))}</td></tr>`}).join('')}</tbody></table>
+  <table><tr><th class="num">متحقق</th><th class="num">متحقق جزئيًا</th><th class="num">غير متحقق</th><th class="num">لم يُقس بعد</th></tr>
+  <tr><td class="num j-ok">${n('متحقق')}</td><td class="num j-mid">${n('متحقق جزئيًا')}</td><td class="num j-no">${n('غير متحقق')}</td><td class="num">${n('—')}</td></tr></table>
+  <div class="grow"></div>
+  ${sign([['منسق الخطة',state.m.coord],['وكيل الشؤون التعليمية',state.m.deputy],['قائد المدرسة',state.m.leader]])}
+  ${foot()}</section>`;
+}
+
+/* ===== خطة تحسين البرامج ===== */
+const addDays=(d,n)=>iso(new Date(d.getTime()+n*DAY));
+function lateSteps(id){const st=steps(id),ref=toD(state.f[id].date)||today();
+  return st.map((s,k)=>{const r=stepRec(id,k),due=toD(stepDue(id,k,st.length)),v=num(r.pct);const done=r.status==='منفذ'||v>=100;
+    return {k,s,r,due,late:!done&&(r.status==='متأخر'||(due&&due<ref)),notStarted:!done&&(r.status==='لم يبدأ'||(!r.status&&v==null))}}).filter(x=>x.late);}
+function suggestActions(id){
+  const p=P(id),f=state.f[id],t=today(),end=toD(p.end),out=[];
+  const cap=n=>{const d=addDays(t,n);return end&&toD(d)>end&&end>t?iso(end):d};
+  lateSteps(id).forEach(x=>out.push({act:`استكمال الإجراء «${x.s}» وفق جدول زمني معدّل`,link:`الإجراء ${x.k+1} (متأخر)`,who:p.main,start:iso(t),end:cap(14),out:'إنجاز الإجراء بنسبة 100%',status:'',auto:'1'}));
+  if(!p.baseline||!p.target)out.push({act:'قياس خط الأساس للمؤشر وتحديد المستهدف بدقة',link:'قابلية القياس',who:p.main,start:iso(t),end:cap(7),out:'خط أساس ومستهدف معتمدان',status:'',auto:'1'});
+  const pr=progressTo(id,f.current),e=elapsed(id);
+  if(pr!=null&&e!=null&&pr<e-10)out.push({act:`تكثيف الأنشطة الموجهة لمؤشر التحقق «${p.kpi}» وقياسه شهريًا`,link:'التقدم نحو المستهدف',who:p.main,start:iso(t),end:cap(30),out:'تقليص الفجوة بين القراءة الحالية والمستهدف',status:'',auto:'1'});
+  String(f.obst||'').split('\n').map(x=>x.trim()).filter(Boolean).slice(0,2).forEach(o=>out.push({act:`معالجة المعوق: ${o}`,link:'المعوقات',who:p.main,start:iso(t),end:cap(14),out:'زوال المعوق أو الحد من أثره',status:'',auto:'1'}));
+  (f.fix||[]).filter(x=>x.act).forEach(x=>out.push({act:x.act,link:'إجراء تصحيحي من المتابعة',who:x.who||p.main,start:iso(t),end:x.due||cap(14),out:'',status:'',auto:'1'}));
+  out.push({act:'عقد اجتماع متابعة نصف شهري مع فريق التنفيذ لمراجعة نسب الإنجاز',link:'المتابعة',who:p.main,start:iso(t),end:p.end||cap(60),out:'محاضر متابعة دورية',status:'',auto:'1'});
+  return out.slice(0,10);
+}
+function impActions(id){const im=state.imp[id];if(!im.actions.length&&!im.gen){im.actions=suggestActions(id);im.gen='1';save()}return im.actions}
+const impDone=id=>impActions(id).filter(a=>a.status==='منفذ').length;
+function sheetImp(p){
+  const id=p.id,K=`imp.${id}.`,im=state.imp[id],A=impActions(id),c=completion(id),e=elapsed(id),late=lateSteps(id).length;
+  const gap=c!=null&&e!=null?Math.max(0,e-c):null;
+  return `<section class="sheet">${head('خطة تحسين البرنامج',`${p.type}: ${p.name}`)}
+  ${idBlock(p)}
+  <div class="cols"><div>
+  <div class="sec">تشخيص مستوى الإنجاز (من بطاقة المتابعة)</div>
+  <table>
+    <tr><th>نسبة الإنجاز الحالية</th><th>الزمن المنقضي</th><th class="num">فجوة الإنجاز</th><th>سير التنفيذ</th><th class="num">إجراءات متأخرة</th></tr>
+    <tr><td>${meter(c)}</td><td>${meter(e,'t')}</td><td class="num big">${pct(gap)}</td><td>${J(planStatus(id))}</td><td class="num big">${late}</td></tr>
+  </table>
+  <table><tr><th class="num">خط الأساس</th><th class="num">القراءة الحالية</th><th class="num">المستهدف</th><th>التقدم نحو المستهدف</th></tr>
+  <tr><td class="num">${esc(valLabel(id,p.baseline))||'—'}</td><td class="num">${esc(valLabel(id,state.f[id].current))||'—'}</td><td class="num">${esc(tgtLabel(id))||'—'}</td><td>${meter(progressTo(id,state.f[id].current))}</td></tr></table>
+  </div><div>
+  <div class="sec">هدف التحسين</div>
+  <table>
+    <tr><td class="k">الهدف</td><td>رفع نسبة إنجاز البرنامج من <b>${pct(c)}</b> إلى</td><td class="num" style="width:22mm">${inp(K+'goal',{n:1})}</td><td>% بحلول</td><td class="sm">${date(K+'by',p.end)}</td></tr>
+    <tr><td class="k">أسباب انخفاض الإنجاز</td><td colspan="4">${area(K+'why',false,{ph:state.f[id].obst||'مثال: تعارض الجدول، نقص الموارد، ضعف المتابعة'})}</td></tr>
+  </table>
+  </div></div>
+  <div class="sec">إجراءات التحسين</div>
+  <table class="th-top"><thead><tr><th class="num" style="width:5%">م</th><th style="width:27%">الإجراء التحسيني</th><th style="width:12%">يعالج</th><th style="width:13%">المسؤول</th><th style="width:10%">من</th><th style="width:10%">إلى</th><th style="width:15%">الناتج المتوقع</th><th style="width:8%">الحالة</th></tr></thead><tbody>
+  ${A.length?A.map((a,j)=>{const r=`${K}actions.${j}.`;return `<tr><td class="num">${j+1}${MODE==='edit'?`<br><button type="button" class="x" data-act="del" data-j="${j}" aria-label="حذف الإجراء ${j+1}">حذف</button>`:''}</td><td>${area(r+'act')}${a.auto?'<span class="hij">مقترح من بيانات المتابعة</span>':'<span class="hij">إجراء إضافي</span>'}</td><td>${inp(r+'link')}</td><td>${inp(r+'who')}</td><td class="sm">${date(r+'start')}</td><td class="sm">${date(r+'end')}</td><td>${area(r+'out')}</td><td>${sel(r+'status',STATUS)}</td></tr>`}).join(''):`<tr><td colspan="8">${miss('لا توجد إجراءات بعد')}</td></tr>`}
+  </tbody></table>
+  ${MODE==='edit'?`<div class="add-row"><button type="button" data-act="add">＋ إضافة إجراء</button><button type="button" data-act="gen">اقتراح إجراءات من بيانات المتابعة الحالية</button></div>`:''}
+  <div class="cols"><div>
+  <table>
+    <tr><td class="k">الدعم المطلوب</td><td colspan="3">${area(K+'support')}</td></tr>
+    <tr><td class="k">المراجعة الأولى</td><td class="sm">${date(K+'r1')}</td><td class="k">المراجعة الثانية</td><td class="sm">${date(K+'r2')}</td></tr>
+  </table>
+  </div><div>
+  ${sign([['مسؤول التنفيذ',p.main],['منسق الخطة',state.m.coord],['قائد المدرسة',state.m.leader]])}
+  </div></div>
+  <div class="grow"></div>
+  ${foot()}</section>`;
+}
+function sheetImpAll(){
+  const L=[...state.progs].sort((a,b)=>codeSort(a.code||'9-9-9-9',b.code||'9-9-9-9'));
+  return `<section class="sheet">${head('خطة تحسين البرامج','ملخص جميع البرامج')}
+  <table class="th-top"><thead><tr><th>البرنامج</th><th class="num">المؤشر</th><th>مسؤول التنفيذ</th><th>نسبة الإنجاز</th><th>سير التنفيذ</th><th class="num">هدف التحسين</th><th class="num">إجراءات التحسين</th><th class="num">المنفذ منها</th></tr></thead><tbody>
+  ${L.map(p=>{const n=impActions(p.id).length;return `<tr><td>${esc(p.name)}<span class="tp"> (${esc(p.type)})</span></td><td class="code">${esc(p.code)}</td><td>${esc(p.main)}</td><td>${meter(completion(p.id))}</td><td>${J(planStatus(p.id))}</td><td class="num">${esc(state.imp[p.id].goal||'—')}%</td><td class="num">${n}</td><td class="num">${impDone(p.id)}</td></tr>`}).join('')}</tbody></table>
+  <p class="note">اختر أي برنامج من القائمة لفتح خطة تحسينه. تُقترح الإجراءات تلقائيًا من بطاقة متابعة البرنامج، ويمكن تعديلها وإضافة إجراءات أخرى.</p>
+  <div class="grow"></div>
+  ${sign([['منسق الخطة',state.m.coord],['وكيل الشؤون التعليمية',state.m.deputy],['قائد المدرسة',state.m.leader]])}
+  ${foot()}</section>`;
+}
+function sheet(view,id){
+  if(id==='all')return view==='card'?sheetCardGroups():view==='follow'?sheetFollowAll():view==='imp'?sheetImpAll():sheetImpactAll();
+  const p=P(id);if(!p)return '';
+  return view==='card'?sheetCard(p):view==='follow'?sheetFollow(p):view==='imp'?sheetImp(p):sheetImpact(p);
+}
+
+/* ===== واجهة الصفحة ===== */
+let view='card',cur='all';
+try{const h=location.hash.slice(1);if(VIEWS[h])view=h}catch(e){}
+try{const s=JSON.parse(localStorage.getItem(KEY+'-ui')||'{}');if(VIEWS[s.view])view=s.view;if(s.cur==='all'||P(s.cur))cur=s.cur}catch(e){}
+const paper=document.getElementById('paper'),pickEl=document.getElementById('prog'),info=document.getElementById('info');
+function buildPick(){
+  let h=`<option value="all">جميع البرامج (${view==='card'?'بطاقات مجمعة حسب المعيار':view==='imp'?'ملخص خطة التحسين':'ملخص'})</option>`;
+  const par=new Map();state.progs.forEach(p=>{const k=p.parent||'برامج أخرى';if(!par.has(k))par.set(k,[]);par.get(k).push(p)});
+  par.forEach((L,k)=>{h+=`<optgroup label="${esc(k)}">`+L.map(p=>`<option value="${p.id}">${esc(p.name)} · ${esc(p.code||'غير مرتبط')}</option>`).join('')+'</optgroup>'});
+  pickEl.innerHTML=h;pickEl.value=cur;
+  document.getElementById('parents').innerHTML=[...par.keys()].map(k=>`<option value="${esc(k)}">`).join('');
+}
+function renderInfo(){
+  const del=document.getElementById('del');del.hidden=cur==='all';
+  if(cur==='all'){
+    const n=state.progs.length,missB=state.progs.filter(p=>!p.baseline).length,missL=state.progs.filter(p=>!p.code).length;
+    info.innerHTML=(missL?`<button type="button" class="btn sm" data-autolink="1">اقتراح المؤشرات للبرامج غير المرتبطة (${missL})</button>`:'')+`<span class="chip"><b>${n}</b> برنامجًا</span>`+(missB?`<span class="chip bad">خط الأساس ناقص في <b>${missB}</b></span>`:`<span class="chip">خطوط الأساس مكتملة</span>`)+(missL?`<span class="chip bad">غير مرتبط بمؤشر: <b>${missL}</b></span>`:'');
+    return;
+  }
+  const p=P(cur);
+  info.innerHTML=(p.code?`<span class="chip">${esc(domOf(p.code))} › <b>${esc(p.code)}</b></span>`:`<span class="chip bad">غير مرتبط بمؤشر</span>`)+
+   `<span class="chip">المسؤول: <b>${esc(p.main)||'—'}</b></span><span class="chip">المدة: <b>${esc(durText(cur))}</b></span>`+
+   (p.baseline?`<span class="chip">خط الأساس: <b>${esc(valLabel(cur,p.baseline))}</b></span>`:`<span class="chip bad">خط الأساس غير مُدخل</span>`);
+}
+function render(keepFocus){
+  const a=document.activeElement,fId=keepFocus&&a&&a.id&&paper.contains(a)?a.id:null;
+  if(cur!=='all'&&!P(cur))cur='all';
+  MODE='edit';paper.innerHTML=sheet(view,cur);
+  document.querySelectorAll('#seg button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===view)));
+  renderInfo();
+  if(fId){const n=document.getElementById(fId);if(n)n.focus()}
+  try{localStorage.setItem(KEY+'-ui',JSON.stringify({view,cur}))}catch(e){}
+}
+let resetArm=false,delArm=false;
+function disarm(){resetArm=delArm=false;document.getElementById('reset').textContent='تفريغ النموذج';document.getElementById('del').textContent='حذف البرنامج'}
+function show(v,id){view=v;cur=id;buildPick();pickEl.value=cur;disarm();setMsg('');render()}
+document.getElementById('seg').addEventListener('click',e=>{const b=e.target.closest('[data-v]');if(b)show(b.dataset.v,cur)});
+pickEl.addEventListener('change',()=>show(view,pickEl.value));
+
+function liveUpdate(){
+  MODE='edit';const fresh=document.createElement('div');fresh.innerHTML=sheet(view,cur);
+  paper.querySelectorAll('[data-h],[data-d]').forEach(el=>{const s=el.dataset.h?`[data-h="${el.dataset.h}"]`:`[data-d="${el.dataset.d}"]`;const n=fresh.querySelector(s);if(n&&n.innerHTML!==el.innerHTML)el.innerHTML=n.innerHTML});
+  paper.querySelectorAll('.f.need').forEach(el=>{if(el.value)el.classList.remove('need')});
+  renderInfo();
+}
+paper.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b||cur==='all')return;const im=state.imp[cur];
+  if(b.dataset.act==='add'){im.actions.push({act:'',link:'',who:P(cur).main,start:iso(today()),end:'',out:'',status:''});im.gen='1'}
+  else if(b.dataset.act==='gen'){const have=new Set(im.actions.map(x=>x.act));suggestActions(cur).forEach(x=>{if(!have.has(x.act))im.actions.push(x)});im.gen='1';setMsg('أُضيفت الإجراءات المقترحة غير الموجودة من بيانات المتابعة الحالية.')}
+  else if(b.dataset.act==='del'){im.actions.splice(+b.dataset.j,1);im.gen='1'}
+  save();render();
+  if(b.dataset.act==='add'){const n=paper.querySelector(`#${CSS.escape(fid('imp.'+cur+'.actions.'+(im.actions.length-1)+'.act'))}`);if(n)n.focus()}
+});
+const logoPrev=document.getElementById('logo-prev'),logoDel=document.getElementById('logo-del');
+function showLogo(){logoPrev.hidden=!LOGO;logoDel.hidden=!LOGO;if(LOGO)logoPrev.src=LOGO}
+document.getElementById('logo-file').addEventListener('change',e=>{const f=e.target.files&&e.target.files[0];if(!f)return;
+  const rd=new FileReader();rd.onload=()=>{const img=new Image();img.onload=()=>{const sc=Math.min(1,600/Math.max(img.width,img.height));const cv=document.createElement('canvas');cv.width=Math.round(img.width*sc);cv.height=Math.round(img.height*sc);cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);
+    LOGO=cv.toDataURL('image/png');try{if(HOST)HOST.setLogo(LOGO);else localStorage.setItem(KEY+'-logo',LOGO)}catch(err){setMsg('الصورة كبيرة ولن تُحفظ بعد إغلاق الصفحة؛ جرّب صورة أصغر.')}showLogo();render()};img.src=rd.result};rd.readAsDataURL(f);e.target.value=''});
+logoDel.addEventListener('click',()=>{LOGO='';try{if(HOST)HOST.setLogo('');else localStorage.removeItem(KEY+'-logo')}catch(e){}showLogo();render()});
+showLogo();
+paper.addEventListener('input',e=>{const el=e.target;if(!el.dataset||!el.dataset.k)return;setP(el.dataset.k,el.value);save();if(!el.dataset.re)liveUpdate()});
+paper.addEventListener('change',e=>{const el=e.target;if(!el.dataset||!el.dataset.k)return;setP(el.dataset.k,el.value);save();
+  if(el.dataset.re){if(/\.(name|parent|code)$/.test(el.dataset.k))buildPick();render(true)}else liveUpdate()});
+
+document.querySelectorAll('[data-m]').forEach(el=>{
+  el.value=state.m[el.dataset.m]||'';
+  const h=()=>{state.m[el.dataset.m]=el.value;save();clearTimeout(el._t);el._t=setTimeout(()=>{buildManual();render()},400)};
+  el.addEventListener('input',h);el.addEventListener('change',h);
+});
+
+document.getElementById('reset').addEventListener('click',e=>{
+  if(cur==='all'){setMsg('اختر برنامجًا لتفريغ نموذجه.');return}
+  if(!resetArm){resetArm=true;e.currentTarget.textContent='اضغط مرة أخرى للتأكيد';setMsg(view==='card'?'ستُمسح بيانات القياس والمدة في بطاقة هذا البرنامج.':`ستُمسح بيانات «${VIEWS[view]}» لهذا البرنامج.`);return}
+  const p=P(cur);
+  if(view==='card'){const seed=seedProgs().find(x=>x.id===cur);if(seed)Object.assign(p,seed);else Object.assign(p,{baseline:'',target:'',bdate:'',start:'',end:''})}
+  else if(view==='follow')state.f[cur]=blankF();else if(view==='imp')state.imp[cur]=blankImp();else state.i[cur]=blankI();
+  save();show(view,cur);setMsg('فُرّغ النموذج.');
+});
+document.getElementById('del').addEventListener('click',e=>{
+  if(cur==='all')return;
+  if(!delArm){delArm=true;e.currentTarget.textContent='اضغط مرة أخرى لحذف «'+P(cur).name+'»';setMsg('سيُحذف البرنامج وبطاقة متابعته واستمارة قياس أثره.');return}
+  const nm=P(cur).name;if(HOST){HOST.deleteProgram(cur);state.progs=HOST.views()}else state.progs=state.progs.filter(p=>p.id!==cur);delete state.f[cur];delete state.i[cur];delete state.imp[cur];save();show(view,'all');setMsg('حُذف البرنامج «'+nm+'».');
+});
+function setMsg(t){document.getElementById('msg').textContent=t}
+
+/* ===== بناء برنامج جديد ===== */
+function __addProg(np){if(HOST){HOST.addProgram(np);state.progs=HOST.views()}else state.progs.push(np)}
+const B={el:document.getElementById('builder'),name:document.getElementById('b-name'),type:document.getElementById('b-type'),parent:document.getElementById('b-parent'),desc:document.getElementById('b-desc'),
+  sugs:document.getElementById('b-sugs'),manual:document.getElementById('b-manual'),linked:document.getElementById('b-linked'),create:document.getElementById('b-create'),ai:document.getElementById('b-ai'),msg:document.getElementById('b-msg')};
+let bCode='',bTpl=null,bAi=null,lastMatches=[];
+function buildManual(){
+  let h='<option value="">— اختر من قائمة المؤشرات —</option>',d='';
+  for(const c of allCodes()){const dd=c.split('-')[0];if(dd!==d){h+=(d?'</optgroup>':'')+`<optgroup label="${esc(REF.DOM[dd])}">`;d=dd}h+=`<option value="${c}">${c} — ${esc(indText(c))}</option>`}
+  B.manual.innerHTML=h+'</optgroup>';B.manual.value=bCode&&CAT()[bCode]?bCode:'';
+}
+function renderSugs(){
+  const txt=B.name.value+' '+B.desc.value;lastMatches=matchIndicators(txt);TOPS=lastMatches.length?lastMatches[0].score:0;
+  let list=lastMatches.slice();
+  if(bAi&&CAT()[bAi.code]){list=list.filter(x=>x.code!==bAi.code);list.unshift({code:bAi.code,score:99,hits:[],ai:bAi.reason})}
+  if(!list.length){B.sugs.innerHTML=`<p class="empty">${nrm(txt).length<3?'اكتب اسم البرنامج أو وصفه لتظهر المؤشرات المقترحة.':'لم يُعثر على مؤشر مطابق بوضوح. أضف كلمات أكثر في الوصف أو اختر المؤشر يدويًا.'}</p>`;return}
+  if(!bCode&&!B.manual.value)bCode=list[0].code;
+  B.sugs.innerHTML='<div class="sugs" style="gap:8px">'+list.map(r=>{const [c,l]=r.ai?['hi','اقتراح الذكاء الاصطناعي']:fitOf(r.score);const sp=supOf(r.code);
+    return `<button type="button" class="sug" data-code="${r.code}" aria-pressed="${r.code===bCode}"><span class="code">${r.code}</span><span class="t">${esc(indText(r.code))}</span><span class="fit ${c}">${l}</span>
+    <span class="path">${esc(domOf(r.code))} › ${esc(stdOf(r.code))}${sp.owner?' · المسؤول: '+esc(sp.owner):''}</span>
+    ${r.ai?`<span class="why">${esc(r.ai)}</span>`:r.hits.length?`<span class="why">كلمات مطابقة: ${r.hits.slice(0,5).map(esc).join('، ')}</span>`:''}</button>`}).join('')+'</div>';
+  renderLinked();
+}
+function renderLinked(){
+  B.create.disabled=!(B.name.value.trim()&&bCode);
+  if(!bCode){B.linked.innerHTML='';return}
+  const sp=supOf(bCode),kb=REF.KB[indTopic(bCode)];
+  B.linked.innerHTML=`<div class="linked"><span>سيُربط البرنامج بـ</span><b>${esc(domOf(bCode))}</b><span>›</span><b>${esc(stdKey(bCode))} ${esc(stdOf(bCode))}</b><span>›</span><b dir="ltr">${bCode}</b>${sp.owner?`<span>· الجهة الرئيسة: <b>${esc(sp.owner)}</b></span>`:''}</div>`+
+   (kb&&kb.p.length?`<div style="margin-top:10px"><div class="fld" style="margin-bottom:6px">برامج جاهزة لهذا المؤشر (اختياري: تملأ أساليب التنفيذ ومؤشر التحقق والشواهد)</div><div class="kbp">${kb.p.map((p,j)=>`<button type="button" data-tpl="${j}" aria-pressed="${bTpl===j}">${bTpl===j?'✓ ':''}${esc(p[0])}</button>`).join('')}</div></div>`:'');
+}
+let sugT=null;
+[B.name,B.desc].forEach(el=>el.addEventListener('input',()=>{clearTimeout(sugT);sugT=setTimeout(()=>{if(!B.manual.value){bCode=''}bAi=null;bTpl=null;renderSugs()},250)}));
+B.sugs.addEventListener('click',e=>{const b=e.target.closest('[data-code]');if(!b)return;bCode=b.dataset.code;bTpl=null;B.manual.value='';B.sugs.querySelectorAll('.sug').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.code===bCode)));renderLinked()});
+B.manual.addEventListener('change',()=>{bCode=B.manual.value;bTpl=null;B.sugs.querySelectorAll('.sug').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.code===bCode)));renderLinked()});
+B.linked.addEventListener('click',e=>{const b=e.target.closest('[data-tpl]');if(!b)return;const j=+b.dataset.tpl;bTpl=bTpl===j?null:j;
+  const t=REF.KB[indTopic(bCode)].p[j];if(bTpl!=null&&!B.name.value.trim())B.name.value=t[0].replace(/^برنامج\s+/,'');renderLinked()});
+B.name.addEventListener('input',renderLinked);
+function openBuilder(){B.el.hidden=false;B.name.value='';B.desc.value='';B.parent.value=state.progs[0]?.parent||'';B.type.value='برنامج';bCode='';bTpl=null;bAi=null;B.msg.textContent='';buildManual();renderSugs();B.name.focus();B.el.scrollIntoView({block:'start'})}
+document.getElementById('new-btn').addEventListener('click',openBuilder);
+document.getElementById('b-close').addEventListener('click',()=>{B.el.hidden=true});
+B.create.addEventListener('click',()=>{
+  const name=B.name.value.trim();if(!name||!bCode)return;
+  const sp=supOf(bCode),t=bTpl!=null?REF.KB[indTopic(bCode)].p[bTpl]:null;
+  const id='p'+Date.now().toString(36);
+  const kpiTxt=t?t[2]:'';const m=kpiTxt.match(/(\d+(?:\.\d+)?)\s*%/);
+  __addProg({id,name,type:B.type.value,parent:B.parent.value.trim()||'برامج أخرى',code:bCode,strat:'',
+    op:'تحسين مستوى الأداء في المؤشر '+bCode+': '+indText(bCode).replace(/\.$/,''),
+    desc:B.desc.value.trim(),mech:t?t[1].join('\n'):'',start:'',end:'',audience:'',reqs:'مستلزمات مادية وإمكانات بشرية',
+    main:sp.owner,support:'',external:'',kpi:t?kpiTxt.replace(/:\s*[\d.]+\s*%.*$/,''):'',unit:'%',target:m?m[1]:'',baseline:'',bdate:'',bsrc:'',tool:'',evidence:t?t[3]:'',survey:''});
+  state.f[id]=blankF();state.i[id]=blankI();state.imp[id]=blankImp();save();B.el.hidden=true;show('card',id);
+  setMsg('أُنشئ البرنامج «'+name+'». أكمل الخانات المظللة: خط الأساس والمستهدف والمدة والفئة المستهدفة.');
+});
+
+/* اقتراح بالذكاء الاصطناعي (عند توفره) */
+let sampleFn=null;
+B.ai.addEventListener('click',async()=>{
+  const txt=(B.name.value+'\n'+B.desc.value).trim();if(!sampleFn||nrm(txt).length<3){B.msg.textContent='اكتب اسم البرنامج ووصفه أولًا.';return}
+  B.ai.disabled=true;B.msg.textContent='جارٍ تحليل البرنامج ومطابقته بالمؤشرات…';
+  try{
+    const list=allCodes().map(c=>c+' | '+domOf(c)+' › '+stdOf(c)+' | '+indText(c)).join('\n');
+    const res=await sampleFn.json(`أنت خبير في التقويم المدرسي في المملكة العربية السعودية. اختر المؤشر الأنسب للبرنامج التالي من قائمة مؤشرات التقويم المدرسي.\n\nالبرنامج:\n${txt}\n\nالمؤشرات (الرمز | المجال › المعيار | النص):\n${list}\n\nأجب بكائن JSON فقط بالشكل {"code":"رمز المؤشر","reason":"جملة عربية قصيرة تشرح سبب الاختيار"}.`,{modelTier:'quick'});
+    if(res&&CAT()[res.code]){bAi={code:res.code,reason:String(res.reason||'')};bCode=res.code;B.manual.value='';renderSugs();B.msg.textContent=''}
+    else B.msg.textContent='لم يُرجع الاقتراح رمز مؤشر صالحًا؛ اعتمد على القائمة المقترحة.';
+  }catch(e){B.msg.textContent=e&&e.code==='rate_limited'?'كثرت الطلبات، حاول بعد قليل.':e&&e.code==='not_granted'?'لم يُمنح الإذن باستخدام الذكاء الاصطناعي.':'تعذّر الاقتراح الآن؛ اعتمد على القائمة المقترحة.'}
+  B.ai.disabled=false;
+});
+
+/* ===== التنزيل للطباعة ===== */
+function exportDoc(pairs,title){
+  MODE='print';const body=pairs.map(([v,id])=>sheet(v,id)).join('');MODE='edit';
+  const css=document.getElementById('sheet-css').textContent;
+  return `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Noto+Kufi+Arabic:wght@600;700&display=swap">
+<style>${css}
+@page{size:A4 landscape;margin:8mm}
+body{margin:0;background:#e8eeec;font-family:'IBM Plex Sans Arabic',Tahoma,Arial,sans-serif}
+.sheet{margin:8mm auto;box-shadow:0 2px 12px rgb(0 0 0 / .15)}
+.pbar{position:sticky;top:0;background:#0f6a5c;color:#fff;padding:10px 16px;display:flex;gap:12px;align-items:center;justify-content:center;flex-wrap:wrap;font-size:14px;direction:rtl}
+.pbar button{font:inherit;font-weight:600;background:#fff;color:#0f4e44;border:0;border-radius:8px;padding:6px 16px;cursor:pointer}
+.sheet.measure{width:281mm!important;padding:0 1mm!important;min-height:0!important;margin:0!important;box-shadow:none!important}.sheet.measure .grow{display:none}.sheet.measure .s-foot{margin-top:4mm}
+@media print{html,body{background:#fff;width:auto}.pbar{display:none}.sheet{zoom:var(--z,1);width:calc(281mm / var(--z,1));min-height:0;margin:0;padding:0 1mm;box-shadow:none;break-after:page;page-break-after:always}.sheet:last-of-type{break-after:auto;page-break-after:auto}.s-foot{margin-top:4mm}.sheet .grow{display:none}}
+</style></head><body>
+<div class="pbar"><span>اتجاه الورقة: أفقي (A4). إن لم تظهر نافذة الطباعة تلقائيًا اضغط Ctrl+P (أو ⌘+P على ماك)، واختر «أفقي» والمقياس «الافتراضي»، ثم الطابعة أو «حفظ بتنسيق PDF».</span><button type="button" onclick="window.print()">طباعة</button></div>
+${body}
+<script>(function(){function fit(){var mm=96/25.4,avail=192*mm;var ss=document.querySelectorAll('.sheet');for(var i=0;i<ss.length;i++){var s=ss[i];s.classList.add('measure');var h=s.scrollHeight;s.classList.remove('measure');var z=Math.min(1,avail/h);if(z<0.72)z=1;s.style.setProperty('--z',String(Math.floor(z*1000)/1000));}}fit();window.addEventListener('load',fit);if(document.fonts&&document.fonts.ready)document.fonts.ready.then(fit);})();<\/script>
+<script>window.addEventListener('load',function(){setTimeout(function(){try{window.print()}catch(e){}},700)});<\/script>
+</body></html>`;
+}
+
+let downloads=null;
+const btnOne=document.getElementById('dl-one'),btnAll=document.getElementById('dl-all');
+function localPrint(html,name){
+  let w=null;try{w=window.open('','_blank')}catch(e){}
+  if(w){w.document.open();w.document.write(html);w.document.close();setMsg('فُتحت نسخة الطباعة في نافذة جديدة؛ اختر «أفقي» ثم الطابعة أو «حفظ بتنسيق PDF».');return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([html],{type:'text/html'}));a.download=name;document.body.appendChild(a);a.click();a.remove();
+  setMsg('نُزّل ملف الطباعة؛ افتحه في المتصفح لتظهر نافذة الطباعة (أفقي A4).');
+}
+async function doSave(pairs,name,title){
+  if(!downloads){localPrint(exportDoc(pairs,title),name);return}setMsg('جارٍ تجهيز الملف…');
+  try{const r=await downloads.save({filename:name,data:exportDoc(pairs,title)});
+    setMsg(r.status==='saved'?'نُزّل الملف. افتحه في المتصفح لتظهر نافذة الطباعة (أفقي A4)، ثم اختر الطابعة أو «حفظ بتنسيق PDF».':'أُرسل الملف.')}
+  catch(e){const c=e&&e.code;setMsg(c==='declined'?'أُلغي التنزيل.':c==='rate_limited'?'هناك نافذة تنزيل مفتوحة، أكملها ثم أعد المحاولة.':'تعذّر التنزيل في هذا العرض.')}
+}
+const slug=s=>String(s).replace(/[«»"/\\:*?<>|]/g,'').replace(/\s+/g,'-');
+btnOne.addEventListener('click',()=>{const nm=cur==='all'?'جميع-البرامج':P(cur).name;doSave([[view,cur]],`${slug(VIEWS[view])}-${slug(nm)}.html`,`${VIEWS[view]} - ${nm}`)});
+btnAll.addEventListener('click',()=>{const pairs=(view==='card'?[]:[[view,'all']]).concat(state.progs.map(p=>[view,p.id]));doSave(pairs,`${slug(VIEWS[view])}-جميع-البرامج.html`,`${VIEWS[view]} - جميع البرامج`)});
+
+buildManual();buildPick();render();
+(async()=>{
+  for(let t=0;t<(HOST?3:30)&&!(window.claude&&window.claude.use);t++)await new Promise(r=>setTimeout(r,100));
+  try{downloads=window.claude&&window.claude.use?await window.claude.use('downloads'):null}catch(e){downloads=null}
+  btnOne.disabled=false;btnAll.disabled=false;
+  try{sampleFn=window.claude&&window.claude.use?await window.claude.use('sample'):null}catch(e){sampleFn=null}
+  if(sampleFn)B.ai.hidden=false;
+})();
+
+function suggestFor(p){const r=p._rec||{};
+  const own=[p.name,p.name,p.kpi,p.mech,p.audience].concat(/^القضية الاستراتيجية/.test(p.desc||'')?[]:[p.desc]).join(' ');const ctx=nrm([p.op,r.strategicText||''].join(' '));
+  const T=nrm(own);if(T.replace(/ /g,'').length<3)return [];
+  const padded=' '+T+' ',words=[...new Set(T.split(' ').filter(w=>w.length>2&&!STOP.has(w)).map(stem).filter(w=>w.length>2))];
+  const dk=r.domain?Object.keys(REF.DOM).find(k=>REF.DOM[k]===r.domain):null,sk=r.standard?Object.keys(REF.STD).find(k=>REF.STD[k]===r.standard):null;
+  const out=[];
+  for(const code of allCodes()){const [topic,itext]=CAT()[code];let score=0;
+    for(const k of (REF.KW[topic]||[]))if(padded.includes(k))score+=2+k.length/5;
+    const kb=REF.KB[topic];if(kb)for(const q of kb.p)score+=dice(T,q[0]+' '+q[1].join(' '))*3;
+    score+=dice(T,itext)*4;if(ctx)score+=dice(ctx,itext)*1.2;
+    const iw=new Set(nrm(itext).split(' ').map(stem));for(const w of words)if(iw.has(w))score+=1.2;
+    if(sk&&code.startsWith(sk+'-'))score+=1.5;else if(dk&&code.startsWith(dk+'-'))score+=0.6;
+    out.push({code,score,hits:[]});}
+  out.sort((a,b)=>b.score-a.score);
+  return out.slice(0,3).filter(x=>x.score>1.5);
+}
+function openAutolink(){
+  const el=document.getElementById('autolink'),L=state.progs.filter(p=>!p.code);
+  if(!L.length){el.hidden=true;return}
+  const opts=()=>allCodes().map(x=>`<option value="${x}">${x} — ${esc(indText(x))}</option>`).join('');
+  const rows=L.map(p=>{const s=suggestFor(p),top=s[0];TOPS=top?top.score:0;const fit=top?fitOf(top.score):null;
+    return `<tr><td><input type="checkbox" data-alc="${p.id}"${top&&fit&&fit[0]==='hi'?' checked':''}></td><td><b>${esc(p.name)}</b>${p.kpi?`<span class="hij">${esc(p.kpi.slice(0,90))}</span>`:''}</td><td>${esc((p._rec&&(p._rec.standard||p._rec.standardText))||'—')}</td>
+    <td><select data-als="${p.id}"><option value="">— اختر —</option>${s.length?`<optgroup label="المقترحات">${s.map(x=>`<option value="${x.code}">${x.code} — ${esc(indText(x.code))}</option>`).join('')}</optgroup>`:''}<optgroup label="كل المؤشرات">${opts()}</optgroup></select>${top?`<span class="fit ${fit[0]}">${fit[1]}</span>`:''}</td></tr>`}).join('');
+  el.innerHTML=`<div class="row" style="margin-bottom:8px"><b>اقتراح المؤشرات للبرامج غير المرتبطة</b><span class="spacer"></span><button type="button" class="btn sm" data-al="all">تحديد الكل</button><button type="button" class="btn sm pri" data-al="apply">اعتماد المحدد</button><button type="button" class="btn sm" data-al="close">إغلاق</button></div>
+  <p class="note" style="margin:0 0 8px">المقترح الأول مبني على اسم البرنامج ووصفه ومؤشر تحققه ومعياره في الخطة. راجع كل اقتراح ثم حدد ما تعتمده؛ لا يُربط أي برنامج دون تحديدك.</p>
+  <table><thead><tr><th style="width:4%"></th><th style="width:26%">البرنامج</th><th style="width:16%">المعيار في الخطة</th><th>المؤشر المقترح</th></tr></thead><tbody>${rows}</tbody></table>`;
+  L.forEach(p=>{const s=suggestFor(p);const se=el.querySelector(`[data-als="${p.id}"]`);if(se&&s[0])se.value=s[0].code});
+  el.hidden=false;el.scrollIntoView({block:'nearest'});
+}
+document.getElementById('info').addEventListener('click',e=>{if(e.target.closest('[data-autolink]'))openAutolink()});
+document.getElementById('autolink').addEventListener('change',e=>{const s=e.target.closest('[data-als]');if(s){const c=document.querySelector(`[data-alc="${s.dataset.als}"]`);if(c)c.checked=!!s.value}});
+document.getElementById('autolink').addEventListener('click',e=>{const b=e.target.closest('[data-al]');if(!b)return;const el=document.getElementById('autolink');
+  if(b.dataset.al==='close'){el.hidden=true;return}
+  if(b.dataset.al==='all'){el.querySelectorAll('[data-alc]').forEach(c=>{const s=el.querySelector(`[data-als="${c.dataset.alc}"]`);c.checked=!!(s&&s.value)});return}
+  let n=0;el.querySelectorAll('[data-alc]:checked').forEach(c=>{const s=el.querySelector(`[data-als="${c.dataset.alc}"]`);const p=P(c.dataset.alc);if(p&&s&&s.value){p.code=s.value;n++}});
+  save();el.hidden=true;buildPick();render();setMsg(`رُبط ${n} برنامجًا بمؤشراتها. يمكنك تعديل أي ربط من بطاقة البرنامج.`);
+});
+
+window.refreshFromHost=function(){if(!HOST)return;const a=document.activeElement;if(a&&a.closest&&a.closest('#paper,#builder,#meta')&&/INPUT|TEXTAREA|SELECT/.test(a.tagName))return;
+  state.progs=HOST.views();ensureForms();LOGO=HOST.getLogo();showLogo();buildManual();buildPick();
+  document.querySelectorAll('[data-m]').forEach(el=>{el.value=state.m[el.dataset.m]||''});render()};
+window.showFromHost=function(v,id){if(HOST){state.progs=HOST.views();ensureForms()}show(VIEWS[v]?v:'card',P(id)?id:'all');try{document.getElementById('paper').scrollIntoView({block:'start'})}catch(e){}};
+if(HOST){const fit=()=>HOST.resize(Math.max(document.body.scrollHeight,document.documentElement.scrollHeight));try{new ResizeObserver(fit).observe(document.body)}catch(e){setInterval(fit,1000)}window.addEventListener('load',fit);fit();}
+</script>
+
+</body></html>

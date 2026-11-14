@@ -12,6 +12,20 @@ const safeKey=(v:unknown,max=120)=>String(v||'').trim().replace(/[^\p{L}\p{N}._:
 const managers=new Set(['manager','owner','school_manager','principal','مدير','مديرة']);
 const agents=new Set(['agent','agency','wakil','vice','deputy','وكيل','وكيلة']);
 const schoolAggregateModules=new Set(['teacher_comprehensive','admin_performance','admin_employee_records','weekly_teacher_work']);
+// RL258: only server-issued, school/user-scoped rows authorize a reopened week.
+const reopenedWeekKey=(weekId:string)=>'weekly_reopened_plan_v1:'+String(weekId);
+function selectTeacherWeekPlanRows(data:any[],schoolId:string,teacherId:string,weekId:string){
+  const rows=(data||[]).filter((row:any)=>{if(row.deleted_at)return false;try{const p=JSON.parse(String(row.payload?.value||'{}'));return String(p.week_id||'')===weekId&&String(p.school_id||'')===schoolId&&String(p.teacher_id||'')===teacherId}catch(_){return row.state_key===reopenedWeekKey(weekId)}});
+  rows.sort((a:any,b:any)=>{const byTime=String(b.updated_at||'').localeCompare(String(a.updated_at||''));if(byTime)return byTime;const closed=(r:any)=>{try{const p=JSON.parse(r.payload?.value||'{}');return p.execution_state==='closed'||['مغلق','مؤرشف'].includes(p.status)?1:0}catch(_){return 1}};return closed(b)-closed(a)});
+  return rows[0]||null;
+}
+async function readTeacherWeekPlan(sb:any,schoolId:string,teacherId:string,weekId:string){
+  const result=await sb.from('platform_module_state').select('state_key,payload,deleted_at,updated_at').eq('school_id',schoolId).eq('owner_key',teacherId).eq('module_key','weekly_teacher_work').in('state_key',['weekly_active_plan_v1',reopenedWeekKey(weekId)]).is('deleted_at',null);
+  if(result.error)return {data:null,error:result.error};
+  return {data:selectTeacherWeekPlanRows(result.data||[],schoolId,teacherId,weekId),error:null};
+}
+// /RL258 helpers
+
 const MAX_ITEMS=250;
 const MAX_TOTAL_CHARS=6_500_000;
 const PRIVATE_PERFORMANCE_MODULES=new Set(['manager','teacher','agent','student_advisor','student_advisor_analysis_tool','health_advisor','activity_leader','kindergarten_teacher','administrative_employee_portal','administrative_employee_library','admin_employee_management','admin_performance']);
@@ -325,7 +339,7 @@ Deno.serve(async(req)=>{
         for(const row of result){
           if(row.deleted_at)continue;
           const key=String(row.state_key||'');
-          if(key!=='weekly_active_plan_v1'&&!key.startsWith('weekly_submission_v1:'))continue;
+          if(key!=='weekly_active_plan_v1'&&!key.startsWith('weekly_reopened_plan_v1:')&&!key.startsWith('weekly_submission_v1:'))continue;
           try{const p=JSON.parse(String(row.payload?.value||'{}')),rid=String(p.reviewer_id||''),week=String(p.week_id||'');
             if(!rid||!week||(p.school_id&&String(p.school_id)!==String(s.school_id)))continue;
             const k=JSON.stringify([String(row.owner_key),week]);const ids=anchors.get(k)||new Set<string>();ids.add(rid);anchors.set(k,ids);
@@ -367,7 +381,7 @@ Deno.serve(async(req)=>{
       const rows:any[]=[];
       for(const row of (existing.data||[])){
         const key=String(row.state_key||'');
-        const isExecution=key==='weekly_active_plan_v1'||key.startsWith('weekly_submission_v1:')||key.startsWith('weekly_evidence_draft_v1:');
+        const isExecution=key==='weekly_active_plan_v1'||key.startsWith('weekly_reopened_plan_v1:')||key.startsWith('weekly_submission_v1:')||key.startsWith('weekly_evidence_draft_v1:');
         if(!isExecution)continue;
         if(supervisorReset){
           let payload:any={};try{payload=JSON.parse(String(row.payload?.value||'{}'))}catch(_){}
@@ -387,9 +401,12 @@ Deno.serve(async(req)=>{
 
     if(action==='weekly-plan-history'){
       if(!['teacher','performance','معلم','معلمة'].includes(sessionRole))return json({error:'هذا العرض مخصص لحساب المعلم',code:'STATE_TEACHER_REQUIRED',requestId},403);
-      const planRow=await sb.from('platform_module_state').select('payload,deleted_at').eq('school_id',s.school_id).eq('owner_key',String(s.user_id)).eq('module_key','weekly_teacher_work').eq('state_key','weekly_active_plan_v1').maybeSingle();
+      const planRow=await sb.from('platform_module_state').select('state_key,payload,deleted_at,updated_at').eq('school_id',s.school_id).eq('owner_key',String(s.user_id)).eq('module_key','weekly_teacher_work').eq('state_key','weekly_active_plan_v1').maybeSingle();
       if(planRow.error)throw planRow.error;
-      if(!planRow.data||planRow.data.deleted_at)return json({ok:true,weeks:[],reason:'NO_PUBLISHED_PLAN'});
+      const reopenedRows=await sb.from('platform_module_state').select('state_key,payload,updated_at').eq('school_id',s.school_id).eq('owner_key',String(s.user_id)).eq('module_key','weekly_teacher_work').like('state_key','weekly_reopened_plan_v1:%').is('deleted_at',null);
+      if(reopenedRows.error)throw reopenedRows.error;
+      const reopenedPlans=(reopenedRows.data||[]).flatMap((row:any)=>{try{const p=JSON.parse(String(row.payload?.value||'{}'));if(p.reopen_only!==true||p.school_id!==s.school_id||String(p.teacher_id)!==String(s.user_id)||row.state_key!==reopenedWeekKey(String(p.week_id||'')))return [];const effective=selectTeacherWeekPlanRows([row,...(planRow.data?[planRow.data]:[])],String(s.school_id),String(s.user_id),String(p.week_id));return effective?[{...JSON.parse(String(effective.payload?.value||'{}')),reopen_only:true}]:[]}catch(_){return []}});
+      if(!planRow.data||planRow.data.deleted_at)return json({ok:true,weeks:[],reopenedPlans,reason:'NO_PUBLISHED_PLAN'});
       let plan:any={};try{plan=JSON.parse(String(planRow.data.payload?.value||'{}'))}catch(_){return json({error:'خطة الأسبوع غير صالحة',code:'STATE_WEEK_PLAN_INVALID',requestId},409)}
       const periods=await sb.from('platform_module_state').select('payload,updated_at').eq('school_id',s.school_id).eq('owner_key','school').eq('module_key','deputy_weekly_followup').like('state_key','record_v1:weekly_followup_period:%').is('deleted_at',null).order('updated_at',{ascending:false}).limit(20);
       if(periods.error)throw periods.error;
@@ -402,7 +419,7 @@ Deno.serve(async(req)=>{
           weeks.push({id:String(w.id),number:w.number,year:w.year,term:w.term,start:w.start,end:w.end,status:'مؤرشف',execution_state:'history',history_only:true,source_status:String(w.status||''),source_confirmed_at:String(w.execution_confirmed_at||''),school_id:s.school_id,teacher_id:String(s.user_id)});
         }
       }
-      return json({ok:true,weeks:weeks.sort((a,b)=>number(a.number)-number(b.number)),activeWeekId:plan.week_id,readOnly:true});
+      return json({ok:true,weeks:weeks.sort((a,b)=>number(a.number)-number(b.number)),activeWeekId:plan.week_id,reopenedPlans,readOnly:true});
     }
 
     if(action==='publish-weekly-plan'){
@@ -418,10 +435,25 @@ Deno.serve(async(req)=>{
       const payload=body.payload&&typeof body.payload==='object'?body.payload:{};
       if(!payload.week_id||!payload.execution_confirmed_at)return json({error:'لا يمكن نشر أسبوع غير مؤكد للتنفيذ',code:'STATE_WEEK_NOT_CONFIRMED',requestId},400);
       payload.school_id=s.school_id;payload.teacher_id=targetUserId;payload.reviewer_id=String(s.user_id||'');payload.reviewer_role=isAgent?'agent':'manager';payload.published_at=now;
+      const reopening=payload.reopen_only===true;let previousGrantRow:any=null;
+      if(reopening){
+        const previousGrant=await sb.from('platform_module_state').select('payload,deleted_at,updated_at').eq('school_id',s.school_id).eq('owner_key',targetUserId).eq('module_key','weekly_teacher_work').eq('state_key',reopenedWeekKey(String(payload.week_id))).maybeSingle();if(previousGrant.error)throw previousGrant.error;previousGrantRow=previousGrant.data;
+        if(String(membership.data.status||'').toLowerCase()!=='active')return json({error:'حساب المعلم غير مفعل',code:'STATE_TARGET_INACTIVE',requestId},403);
+        if(payload.execution_state!=='in_progress'||['مغلق','مؤرشف','إجازة','اختبارات'].includes(String(payload.status||'')))return json({error:'حالة إعادة الفتح غير صالحة',code:'STATE_WEEK_REOPEN_INVALID',requestId},409);
+        if(String(payload.week_id).length>180)return json({error:'معرف الأسبوع غير صالح',code:'STATE_WEEK_REOPEN_INVALID',requestId},400);
+        const prior=await readTeacherWeekPlan(sb,String(s.school_id),targetUserId,String(payload.week_id));if(prior.error)throw prior.error;
+        let before:any={};try{before=JSON.parse(String(prior.data?.payload?.value||'{}'))}catch(_){return json({error:'تعذر قراءة الخطة السابقة؛ لم تستبدل',code:'STATE_WEEK_PLAN_INVALID',requestId},409)}
+        if(before.reviewer_id&&String(before.reviewer_id)!==String(s.user_id))return json({error:'هذا الأسبوع يتبع مسؤولاً آخر',code:'STATE_WEEK_REVIEWER_MISMATCH',requestId},403);
+        payload.closed_at='';payload.reopened_at=before.reopen_only&&before.execution_state==='in_progress'?(before.reopened_at||now):now;
+        payload.reopened_by=String(s.user_id);payload.reopening_history=[...(Array.isArray(before.reopening_history)?before.reopening_history:[]),...(!before.reopen_only||before.execution_state!=='in_progress'?[{opened_at:now,opened_by:String(s.user_id),previous_closed_at:before.closed_at||''}]:[])];
+      }
+      const planStateKey=reopening?reopenedWeekKey(String(payload.week_id)):'weekly_active_plan_v1';
       const value=JSON.stringify(payload);if(value.length>MAX_TOTAL_CHARS)return json({error:'حجم خطة الأسبوع كبير جدًا',code:'STATE_PAYLOAD_TOO_LARGE',requestId},413);
-      const up=await sb.from('platform_module_state').upsert({school_id:s.school_id,owner_key:targetUserId,module_key:'weekly_teacher_work',state_key:'weekly_active_plan_v1',payload:{value},updated_by:s.user_id,updated_at:now,deleted_at:null},{onConflict:'school_id,owner_key,module_key,state_key'});
-      if(up.error)throw up.error;
-      return json({ok:true,ownerKey:targetUserId,stateKey:'weekly_active_plan_v1',weekId:payload.week_id,reviewerId:String(s.user_id||'')});
+      const planRecord={school_id:s.school_id,owner_key:targetUserId,module_key:'weekly_teacher_work',state_key:planStateKey,payload:{value},updated_by:s.user_id,updated_at:now,deleted_at:null};
+      if(reopening){
+        await writeWeeklyState(sb,planRecord,previousGrantRow);
+      }else{const up=await sb.from('platform_module_state').upsert(planRecord,{onConflict:'school_id,owner_key,module_key,state_key'});if(up.error)throw up.error;}
+      return json({ok:true,ownerKey:targetUserId,stateKey:planStateKey,weekId:payload.week_id,reviewerId:String(s.user_id||'')});
     }
 
 
@@ -430,15 +462,14 @@ Deno.serve(async(req)=>{
       if(moduleKey!=='weekly_teacher_work')return json({error:'مصدر خطة الأسبوع غير صحيح',code:'STATE_TARGET_MODULE_FORBIDDEN',requestId},403);
       const targetUserId=String(body.ownerUserId||'').trim(),weekId=String(body.weekId||'').trim();
       if(!targetUserId||!weekId)return json({error:'معرف المعلم والأسبوع مطلوبان',code:'STATE_WEEK_CLOSE_INPUT_REQUIRED',requestId},400);
-      const existing=await sb.from('platform_module_state').select('payload,deleted_at,updated_at').eq('school_id',s.school_id).eq('owner_key',targetUserId).eq('module_key','weekly_teacher_work').eq('state_key','weekly_active_plan_v1').maybeSingle();
+      const existing=await readTeacherWeekPlan(sb,String(s.school_id),targetUserId,weekId);
       if(existing.error)throw existing.error;
       if(!existing.data||existing.data.deleted_at)return json({error:'لا توجد خطة أسبوع منشورة لهذا المعلم',code:'STATE_WEEK_PLAN_NOT_FOUND',requestId},404);
       let payload:any={};try{payload=JSON.parse(String(existing.data.payload?.value||'{}'))}catch(_){return json({error:'بيانات خطة الأسبوع تالفة',code:'STATE_WEEK_PLAN_INVALID',requestId},409)}
       if(String(payload.week_id||'')!==weekId)return json({error:'الخطة المنشورة الحالية تخص أسبوعًا آخر',code:'STATE_WEEK_PLAN_MISMATCH',requestId},409);
       if(String(payload.reviewer_id||'')!==String(s.user_id||''))return json({error:'لا يمكن إغلاق أسبوع يتبع مسؤولاً آخر',code:'STATE_WEEK_REVIEWER_MISMATCH',requestId},403);
       payload.status='مغلق';payload.execution_state='closed';payload.closed_at=payload.closed_at||now;payload.updated_at=now;
-      const up=await sb.from('platform_module_state').upsert({school_id:s.school_id,owner_key:targetUserId,module_key:'weekly_teacher_work',state_key:'weekly_active_plan_v1',payload:{value:JSON.stringify(payload)},updated_by:s.user_id,updated_at:now,deleted_at:null},{onConflict:'school_id,owner_key,module_key,state_key'});
-      if(up.error)throw up.error;
+      await writeWeeklyState(sb,{school_id:s.school_id,owner_key:targetUserId,module_key:'weekly_teacher_work',state_key:existing.data.state_key,payload:{value:JSON.stringify(payload)},updated_by:s.user_id,updated_at:now,deleted_at:null},existing.data);
       return json({ok:true,ownerKey:targetUserId,weekId,closedAt:payload.closed_at});
     }
 
@@ -446,7 +477,7 @@ Deno.serve(async(req)=>{
       if(moduleKey!=='weekly_teacher_work')return json({error:'مصدر الشاهد غير صحيح',code:'STATE_TARGET_MODULE_FORBIDDEN',requestId},403);
       const teacherId=String(s.user_id||'').trim(),incoming=body.payload&&typeof body.payload==='object'?body.payload:{},weekId=String(incoming.week_id||'').trim(),itemKey=safeKey(incoming.item_key,180);
       if(!teacherId||!weekId||!itemKey)return json({error:'بيانات ربط الشاهد غير مكتملة',code:'STATE_WEEKLY_EVIDENCE_INPUT_REQUIRED',requestId},400);
-      const planRow=await sb.from('platform_module_state').select('payload,deleted_at,updated_at').eq('school_id',s.school_id).eq('owner_key',teacherId).eq('module_key','weekly_teacher_work').eq('state_key','weekly_active_plan_v1').maybeSingle();
+      const planRow=await readTeacherWeekPlan(sb,String(s.school_id),teacherId,weekId);
       if(planRow.error)throw planRow.error;
       if(!planRow.data||planRow.data.deleted_at)return json({error:'لا توجد خطة أسبوع مؤكدة ومنشورة لك',code:'STATE_WEEK_PLAN_NOT_FOUND',requestId},409);
       let plan:any={};try{plan=JSON.parse(String(planRow.data.payload?.value||'{}'))}catch(_){return json({error:'بيانات خطة الأسبوع تالفة',code:'STATE_WEEK_PLAN_INVALID',requestId},409)}
@@ -486,7 +517,7 @@ Deno.serve(async(req)=>{
       const payload=body.payload&&typeof body.payload==='object'?body.payload:{};
       const teacherId=String(s.user_id||'').trim(),weekId=String(payload.week_id||'').trim();
       if(!teacherId||!weekId)return json({error:'تعذر تحديد المعلم أو الأسبوع',code:'STATE_WEEKLY_SUBMISSION_INPUT_REQUIRED',requestId},400);
-      const planRow=await sb.from('platform_module_state').select('payload,deleted_at,updated_at').eq('school_id',s.school_id).eq('owner_key',teacherId).eq('module_key','weekly_teacher_work').eq('state_key','weekly_active_plan_v1').maybeSingle();
+      const planRow=await readTeacherWeekPlan(sb,String(s.school_id),teacherId,weekId);
       if(planRow.error)throw planRow.error;
       if(!planRow.data||planRow.data.deleted_at)return json({error:'لا توجد خطة أسبوع مؤكدة ومنشورة لك',code:'STATE_WEEK_PLAN_NOT_FOUND',requestId},409);
       let plan:any={};try{plan=JSON.parse(String(planRow.data.payload?.value||'{}'))}catch(_){return json({error:'بيانات خطة الأسبوع تالفة',code:'STATE_WEEK_PLAN_INVALID',requestId},409)}
@@ -676,6 +707,7 @@ Deno.serve(async(req)=>{
       const rows:any[]=[];
       for(const item of items){
         const stateKey=safeKey(item?.key,220); if(!stateKey) continue;
+        if(moduleKey==='weekly_teacher_work'&&(stateKey==='weekly_active_plan_v1'||stateKey.startsWith('weekly_reopened_plan_v1:')))return json({error:'تعديل إتاحة الأسبوع يتطلب مسار النشر الخاص بالمسؤول',code:'STATE_WEEK_PLAN_WRITE_FORBIDDEN',requestId},403);
         const deleted=!!item?.deleted;
         const value=deleted?null:String(item?.value??'');
         totalChars+=value?.length||0;
@@ -716,5 +748,6 @@ Deno.serve(async(req)=>{
     return json({error:e instanceof Error?e.message:String(e),code:'STATE_FATAL_ERROR',requestId},500);
   }
 });
+
 
 

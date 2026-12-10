@@ -70,7 +70,7 @@
 <script defer src="premium-ui.js"></script>
 <script>window.CLOUD_STATE_CONFIG={moduleKey:'weekly_teacher_work',scope:'school',keys:[],prefixes:['deputyWeeklyFollowupWeeks:','deputyWeeklyFollowupArchive:','deputyWeeklyFollowupActiveWeek:','deputyWeeklyFollowupTeachers:','deputyWednesdayAlerts:','teacherSmartAlerts:','deputyWeeklyTeacherManualProfiles:']};</script>
 <script src="weekly-execution-metrics.js?v=20261003-weekly-counters"></script>
-<script src="platform-state-engine.js?v=20261013-RL241-weekly-history"></script>
+<script src="platform-state-engine.js?v=20261210-review-status-20261013-RL241-weekly-history"></script>
 <script src="platform-persistence-guard.js"></script>
 <script defer src="school-base-settings-source.js"></script>
 <link rel="stylesheet" href="responsive-layout.css?v=20260818-responsive-1">
@@ -965,9 +965,20 @@
     w.teacherSubmissions[tid]=WeeklyWorkflowCore.mergeSubmission(old,incoming);
     return true;
   }
+  const weeklyInboxLoad={context:'',status:'idle',at:0};
+  function weeklyInboxContext(){return String(schoolId())+':'+String(currentReviewerIdentity().id)}
+  function weeklyInboxNotice(){
+    const state=weeklyInboxLoad.context===weeklyInboxContext()?weeklyInboxLoad:{status:'idle',at:0};
+    if(state.status==='ready')return '';
+    const msg=state.status==='error'?'تعذر تحديث التسليمات من السحابة. النتائج الظاهرة من آخر قراءة متاحة، ولا يعني تعذر التحديث حذف الأعمال.':state.status==='loading'?'جارٍ التحقق من التسليمات؛ تُعرض البيانات المتاحة حتى اكتمال القراءة.':'لم تكتمل قراءة التسليمات من السحابة بعد.';
+    return '<div class="notice" role="status">'+msg+' <button type="button" onclick="refreshWeeklyReviewInbox(true)">إعادة تحديث التسليمات</button></div>';
+  }
   async function loadWeeklyReviewSubmissions(){
-    if(!window.PlatformStateEngine?.pullSchoolUsers)return 0;
+    if(!window.PlatformStateEngine?.pullSchoolUsers)throw new Error('محرك قراءة التسليمات غير متاح');
+    const context=weeklyInboxContext();
     const r=await window.PlatformStateEngine.pullSchoolUsers('weekly_teacher_work'); let count=0;
+    if(context!==weeklyInboxContext())throw new Error('تغير حساب المدرسة أثناء القراءة؛ أعد فتح القسم');
+    if(r?.ok===false||!Array.isArray(r?.items))throw new Error('لم تكتمل قراءة قائمة التسليمات من الخادم');
     if(weeklyReviewDecisionBusy)return 0;
     for(const item of (r?.items||[])){
       if(item.deleted_at)continue;
@@ -1121,9 +1132,12 @@
   async function refreshWeeklyReviewInbox(showToast){
     if(weeklyReviewDecisionBusy)return 0;
     if(weeklyRefreshPromise)return weeklyRefreshPromise;
+    const inboxContext=weeklyInboxContext();
+    Object.assign(weeklyInboxLoad,{context:inboxContext,status:'loading'});
+    renderWeeklyReviewInbox();
     weeklyRefreshPromise=(async()=>{
     const scrollTop=window.scrollY,reviewWasOpen=!$('reviewPane')?.classList.contains('hidden');
-    try{const n=await loadWeeklyReviewSubmissions(),recovered=await recoverMissingWeeklyEvidence();if(!weeklyReviewDecisionBusy){renderWeeklyReviewInbox();refreshExecutionViews();if(reviewWasOpen)requestAnimationFrame(()=>window.scrollTo({top:scrollTop,behavior:'auto'}))}if(showToast)toast('تم تحديث صندوق المراجعة — '+n+' تسليم/تسليمات مرتبطة بك'+(recovered?'، واستعيد '+recovered+' شاهد مرفوع سابقًا':''));return n}catch(e){console.warn('[weekly review inbox]',e);if(showToast)toast('تعذر تحديث التسليمات: '+String(e&&e.message||e));return 0}
+    try{const n=await loadWeeklyReviewSubmissions();if(inboxContext!==weeklyInboxContext())return 0;Object.assign(weeklyInboxLoad,{status:'ready',at:Date.now()});let recovered=0;try{recovered=await recoverMissingWeeklyEvidence()}catch(_){/* optional recovery does not invalidate a successful inbox read */}if(inboxContext!==weeklyInboxContext())return 0;if(!weeklyReviewDecisionBusy){renderWeeklyReviewInbox();refreshExecutionViews();if(reviewWasOpen)requestAnimationFrame(()=>window.scrollTo({top:scrollTop,behavior:'auto'}))}if(showToast)toast('تم تحديث صندوق المراجعة — '+n+' تسليم/تسليمات مرتبطة بك'+(recovered?'، واستعيد '+recovered+' شاهد مرفوع سابقًا':''));return n}catch(e){console.warn('[weekly review inbox]',e);if(inboxContext===weeklyInboxContext()){weeklyInboxLoad.status='error';renderWeeklyReviewInbox();}if(showToast)toast('تعذر تحديث التسليمات: '+String(e&&e.message||e));return 0}
     })();
     try{return await weeklyRefreshPromise}finally{weeklyRefreshPromise=null}
   }
@@ -1135,12 +1149,12 @@
   }
   function renderWeeklyReviewInbox(){
     const box=$('weeklyReviewInbox'),badge=$('reviewTabCount');if(!box)return;const w=currentWeek();
-    if(!w){box.innerHTML='<div class="empty">اختر أسبوعًا لعرض التسليمات.</div>';if(badge)badge.textContent='0';return}
+    if(!w){box.innerHTML=weeklyInboxNotice()+'<div class="empty">اختر أسبوعًا لعرض التسليمات.</div>';if(badge)badge.textContent='0';return}
     const rows=reviewInboxRows();let pending=0,totalPending=0;
     rows.forEach(t=>{const sub=w.teacherSubmissions?.[t.user_id]||{};for(const it of Object.values(sub.items||{}))if((it.cloud_file_ids?.length||String(it.evidence_value||'').trim())&&!it.review_status)pending++});
     weeks.forEach(x=>Object.values(x.teacherSubmissions||{}).forEach(sub=>{if(!submissionBelongsToCurrentReviewer(sub))return;Object.values(sub.items||{}).forEach(it=>{if(((it.cloud_file_ids||[]).length||String(it.evidence_value||'').trim())&&!it.review_status)totalPending++})}));
-    if(badge){badge.textContent=String(totalPending);badge.title=totalPending===pending?'شواهد الأسبوع الحالي بانتظار المراجعة':`${pending} في الأسبوع الحالي و${totalPending-pending} في أسابيع أخرى`}
-    box.innerHTML=rows.map(t=>{const sub=w.teacherSubmissions[t.user_id]||{};const evidCount=Object.values(sub.items||{}).filter(it=>(it.cloud_file_ids||[]).length||String(it.evidence_value||'').trim()).length;const pendingCount=Object.values(sub.items||{}).filter(it=>((it.cloud_file_ids||[]).length||String(it.evidence_value||'').trim())&&!it.review_status).length;return '<div class="taskCard" id="weeklySubmission_'+encodeURIComponent(String(t.user_id))+'" data-weekly-teacher="'+esc(t.user_id)+'"><div class="panelHead" style="margin-bottom:8px"><div><h3>'+esc(t.name)+' '+(pendingCount?'<span class="badge red">🔔 '+pendingCount+' شاهد جديد</span>':'')+'</h3><div class="muted">'+esc(t.subject||'—')+' — أرسل: '+esc(sub.submitted_at?new Date(sub.submitted_at).toLocaleString('ar-SA'):'—')+' — إجمالي الشواهد: '+evidCount+'</div></div><button class="btn small secondary" onclick="openTeacherWeekDrawer(\''+esc(t.user_id)+'\')">فتح المتابعة الكاملة</button></div>'+renderTeacherSubmission(w,t)+'</div>'}).join('')||'<div class="empty">لا توجد تسليمات مرسلة إليك في هذا الأسبوع وفق البحث الحالي.</div>';
+    if(badge){badge.textContent=totalPending?String(totalPending):(weeklyInboxLoad.context===weeklyInboxContext()&&weeklyInboxLoad.status==='ready'?'0':'—');badge.title=totalPending===pending?'شواهد الأسبوع الحالي بانتظار المراجعة':`${pending} في الأسبوع الحالي و${totalPending-pending} في أسابيع أخرى`}
+    box.innerHTML=weeklyInboxNotice()+(rows.map(t=>{const sub=w.teacherSubmissions[t.user_id]||{};const evidCount=Object.values(sub.items||{}).filter(it=>(it.cloud_file_ids||[]).length||String(it.evidence_value||'').trim()).length;const pendingCount=Object.values(sub.items||{}).filter(it=>((it.cloud_file_ids||[]).length||String(it.evidence_value||'').trim())&&!it.review_status).length;return '<div class="taskCard" id="weeklySubmission_'+encodeURIComponent(String(t.user_id))+'" data-weekly-teacher="'+esc(t.user_id)+'"><div class="panelHead" style="margin-bottom:8px"><div><h3>'+esc(t.name)+' '+(pendingCount?'<span class="badge red">🔔 '+pendingCount+' شاهد جديد</span>':'')+'</h3><div class="muted">'+esc(t.subject||'—')+' — أرسل: '+esc(sub.submitted_at?new Date(sub.submitted_at).toLocaleString('ar-SA'):'—')+' — إجمالي الشواهد: '+evidCount+'</div></div><button class="btn small secondary" onclick="openTeacherWeekDrawer(\''+esc(t.user_id)+'\')">فتح المتابعة الكاملة</button></div>'+renderTeacherSubmission(w,t)+'</div>'}).join('')||(weeklyInboxLoad.context===weeklyInboxContext()&&weeklyInboxLoad.status==='ready'?'<div class="empty">لا توجد تسليمات مرسلة إليك في هذا الأسبوع وفق البحث الحالي.</div>':'<div class="empty">لا يمكن تأكيد عدد التسليمات قبل اكتمال القراءة.</div>'));
   }
   function focusRequestedWeeklySubmission(){const q=new URLSearchParams(location.search),teacherId=q.get('teacher_id');if(!teacherId)return;const el=document.querySelector('[data-weekly-teacher="'+CSS.escape(teacherId)+'"]');if(!el)return;el.classList.add('weeklySubmissionTarget');setTimeout(()=>el.scrollIntoView({behavior:'smooth',block:'center'}),80);setTimeout(()=>el.classList.remove('weeklySubmissionTarget'),5000)}
   function renderSearchDependent(){renderTeachers();renderDailyFollowupList();renderWeeklyReviewInbox();renderC1WeeklyAnalysis();renderAnalytics()}
@@ -1411,4 +1425,5 @@
 <script src="cloud-file-engine.js?v=20260916-weekly-preview-v2"></script>
 </body>
 </html>
+
 

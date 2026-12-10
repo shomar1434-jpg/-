@@ -48,7 +48,7 @@
 <script defer src="premium-ui.js"></script>
 <script>window.CLOUD_STATE_CONFIG={moduleKey:'weekly_teacher_work',scope:'school',keys:[],prefixes:['deputyWeeklyFollowupWeeks:','deputyWeeklyFollowupArchive:','deputyWeeklyFollowupActiveWeek:','deputyWeeklyFollowupTeachers:']};</script>
 <script src="weekly-execution-metrics.js?v=20261003-weekly-counters"></script>
-<script src="platform-state-engine.js?v=20261013-weekly-history"></script>
+<script src="platform-state-engine.js?v=20261210-review-status-20261013-weekly-history"></script>
 <script src="platform-persistence-guard.js"></script>
 <script defer src="school-base-settings-source.js"></script>
 <link rel="stylesheet" href="responsive-layout.css?v=20260818-responsive-1">
@@ -144,7 +144,9 @@ const realWeeks=weeks.filter(w=>!w.preview),w=(currentWeek&&currentWeek())||week
  const samePeriod=x=>String(x.year||ay)===String(ay)&&String(x.term||sem)===String(sem);const periodWeeks=realWeeks.filter(samePeriod);const periodActive=periodWeeks.some(x=>String(x.id)===String(activeWeekId))?activeWeekId:(periodWeeks[0]?.id||'');
  try{
  if(!window.PlatformRecordSaveEngine?.save || PlatformRecordSaveEngine.isSystemAdminContext()) throw new Error('محرك حفظ أعمال المعلم غير متاح');
- await PlatformRecordSaveEngine.save({moduleKey:'teacher_weekly_tasks',recordType:'weekly_tasks_period',recordId:'main',academicYear:ay,semester:sem,scope:'user',folderId:'weekly-tasks',title:'المهام الأسبوعية للمعلم',data:{weeks:periodWeeks,activeWeekId:periodActive}});
+ const saved=await PlatformRecordSaveEngine.save({moduleKey:'teacher_weekly_tasks',recordType:'weekly_tasks_period',recordId:'main',academicYear:ay,semester:sem,scope:'user',folderId:'weekly-tasks',title:'المهام الأسبوعية للمعلم',data:{weeks:periodWeeks,activeWeekId:periodActive}});
+ if(!saved||saved.ok===false)throw new Error('لم يؤكد الخادم حفظ الأعمال');
+ if(saved.verification)await saved.verification;
  }catch(e){toast('تعذر تأكيد حفظ سجل الأعمال في السحابة.');return false;}
  try{if(realWeeks.length){localStorage.setItem(weeksKey(),JSON.stringify(realWeeks));localStorage.setItem(activeKey(),activeWeekId||'')}else localStorage.setItem('teacherWeeklyTasksPreview:'+schoolId(),JSON.stringify(weeks));}catch(e){console.warn('[weekly] local cache unavailable after cloud save');}
  return true;
@@ -471,5 +473,6 @@ const realWeeks=weeks.filter(w=>!w.preview),w=(currentWeek&&currentWeek())||week
 <script src="platform-record-save-engine.js?v=20260830-records-final-v3"></script>
 </body>
 </html>
+
 
 

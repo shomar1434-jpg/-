@@ -1,7 +1,7 @@
 (function(){
   'use strict';
   if(window.PlatformStateEngine) return;
-  const VERSION='1.11.0-RL186-weekly-reset-generation';
+  const VERSION='1.11.1-weekly-read-status';
   const cfg={
     base:()=> (localStorage.getItem('smartSchoolSupabaseUrl')||'https://cijhgvbtrvmmlcssgxht.supabase.co').replace(/\/$/,'')+'/functions/v1/platform-state',
     anon:()=>localStorage.getItem('smartSchoolSupabaseAnonKey')||'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNpamhndmJ0cnZtbWxjc3NneGh0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzg2OTY4MzUsImV4cCI6MjA5NDI3MjgzNX0.1sbfDvL1V12kj9oVcYJqYhj8NPuLpYjId7CO9QGj3bM',
@@ -57,10 +57,13 @@
       for(let attempt=0;attempt<2&&res.r.status===409&&res.j.code==='STATE_WEEKLY_CONCURRENT_UPDATE';attempt++){
         await new Promise(resolve=>setTimeout(resolve,250*(attempt+1)));res=await send();
       }
-      if(!res.r.ok) throw new Error(res.j.error||`فشلت مزامنة الحالة (${res.r.status})`);
+      if(!res.r.ok || res.j.ok===false) throw new Error(res.j.error||`فشلت مزامنة الحالة (${res.r.status})`);
       return res.j;
     }catch(error){
-      if(error&&error.name==='AbortError')throw new Error('انتهت مهلة الحفظ السحابي قبل اكتمال رفع التقرير. احتفظ النظام بالمسودة؛ أعد المحاولة بعد استقرار الاتصال.');
+      if(error&&error.name==='AbortError'){
+        const reading=['pull','pull-user','pull-school-users'].includes(action);
+        throw new Error(reading?'انتهت مهلة قراءة البيانات من السحابة. تعذر تحديث العرض؛ لا يعني ذلك حذف التسليمات.':'انتهت مهلة تأكيد العملية لدى الخادم. تحقق من حالتها قبل إعادة تنفيذها.');
+      }
       throw error;
     }finally{clearTimeout(timer)}
   }
@@ -80,3 +83,4 @@
   const health=()=>request('health',{});
   window.PlatformStateEngine={VERSION,request,pull,pullUser,pullSchoolUsers,bulkUpsert,managerUpsertUser,publishWeeklyPlan,closeWeeklyPlan,submitWeeklySubmission,saveWeeklyEvidenceDraft,reviewWeeklySubmission,resetWeeklyContext,updateAdministrativeEmployeeStatus,removeAdministrativeEmployee,health};
 })();
+

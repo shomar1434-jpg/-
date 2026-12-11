@@ -70,11 +70,11 @@
 <script defer src="premium-ui.js"></script>
 <script>window.CLOUD_STATE_CONFIG={moduleKey:'weekly_teacher_work',scope:'school',keys:[],prefixes:['deputyWeeklyFollowupWeeks:','deputyWeeklyFollowupArchive:','deputyWeeklyFollowupActiveWeek:','deputyWeeklyFollowupTeachers:','deputyWednesdayAlerts:','teacherSmartAlerts:','deputyWeeklyTeacherManualProfiles:']};</script>
 <script src="weekly-execution-metrics.js?v=20261003-weekly-counters"></script>
-<script src="platform-state-engine.js?v=20261210-review-status-20261013-RL241-weekly-history"></script>
+<script src="platform-state-engine.js?v=20261211-publication-errors"></script>
 <script src="platform-persistence-guard.js"></script>
 <script defer src="school-base-settings-source.js"></script>
 <link rel="stylesheet" href="responsive-layout.css?v=20260818-responsive-1">
-<script src="weekly-workflow-core.js?v=20261114-RL258-reopened-weeks"></script>
+<script src="weekly-workflow-core.js?v=20261211-plan-receipts"></script>
 </head>
 <body>
   <div class="page">
@@ -1007,6 +1007,7 @@
   function weekExecutionState(w){
     if(!w)return {confirmed:false,label:'لا يوجد أسبوع محدد'};
     const confirmed=!!(w.execution_confirmed_at||w.execution_state==='in_progress'||w.execution_state==='confirmed');
+    if(w.publication_state==='partial')return {confirmed,label:'نُشرت خطة الأسبوع '+w.number+' جزئيًا: '+w.published_teacher_count+' من '+(w.publication_target_count||'—')};
     return {confirmed,label:confirmed?`خطة الأسبوع ${w.number||'—'} في طور التنفيذ`:`خطة الأسبوع ${w.number||'—'} لم تُؤكد للتنفيذ بعد`};
   }
   function renderWeekExecutionBanner(){
@@ -1015,6 +1016,7 @@
     const closed=!!w&&(w.execution_state==='closed'||['مغلق','مؤرشف'].includes(w.status||''));
     box.className='notice '+(st.confirmed&&!closed?'ok':'');
     box.innerHTML=closed?`🔒 <b>تم إغلاق أعمال الأسبوع ${esc(w.number||'—')}</b> — لا يستطيع المعلمون رفع أو إرسال شواهد جديدة لهذا الأسبوع. يبقى الأسبوع متاحًا لك للعرض والمراجعة وطباعة تقرير التنفيذ.`:(st.confirmed?`✅ <b>${esc(st.label)}</b> — تم التأكيد في ${w.execution_confirmed_at?new Date(w.execution_confirmed_at).toLocaleString('ar-SA'):'—'} بواسطة ${esc(w.reviewer_name||'المسؤول')}. ${w.publication_state==='partial'||w.publication_state==='unverified'?'لم يكتمل تأكيد وصول الخطة إلى جميع المعلمين؛ أعد النشر والتحقق.':'الأعمال منشورة للمعلمين.'}`:`⚠️ <b>${esc(st.label)}</b> — حفظ الأسبوع وحده لا يرسله للمعلمين. استخدم «تأكيد وبدء تنفيذ الأسبوع».`);
+    if(!closed&&Array.isArray(w?.publish_failure_details)&&w.publish_failure_details.length){const details=document.createElement('details'),summary=document.createElement('summary');summary.textContent='الحسابات التي لم يتأكد وصول الخطة إليها';details.append(summary);for(const f of w.publish_failure_details){const line=document.createElement('div');line.textContent=f.name+' — '+f.error;details.append(line)}box.append(details)}
     if($('activeWeekSelect'))$('activeWeekSelect').disabled=!!window.weeklyPublishBusy;
     if($('reopenWeekBtn'))$('reopenWeekBtn').disabled=!w||!!window.weeklyPublishBusy||['إجازة','اختبارات'].includes(w?.status||'');
     if(btn){btn.disabled=!w||!!window.weeklyPublishBusy||closed||['إجازة'].includes(w?.status||'');btn.textContent=window.weeklyPublishBusy?'⏳ جارٍ النشر والتحقق…':closed?'🔒 الأسبوع مغلق':st.confirmed?'🔄 إعادة نشر الأسبوع والتحقق من الاستلام':'🚀 تأكيد وبدء تنفيذ الأسبوع';}
@@ -1047,10 +1049,11 @@
         try{if(window.PlatformEventBus?.emit)await PlatformEventBus.emit(eventType,{recipient_user_id:String(t.user_id),summary:'أضيفت أو حُدثت مهمة في أعمال الأسبوع '+String(w.number||'')+'.',title:'تحديث أعمال الأسبوع',severity:'important',notifyPush:true,action_url:'teacher_weekly_tasks.html'},{moduleKey:'deputy_weekly_followup',recordType:'weekly_plan_update',recordId:String(w.id||''),cloud:false});}catch(e){console.warn('[weekly mutation notification]',e)}
       }catch(e){failed.push({id:String(t.user_id),name:t.name||t.user_id,error:String(e&&e.message||e)})}
     }
-    w.last_published_at=new Date().toISOString();w.published_teacher_count=published;w.publish_failed_teachers=failed.map(x=>x.name);
+    w.last_published_at=new Date().toISOString();
     await saveWeeks();
     return {published,failed,pendingConfirmation:false};
   }
+  function publicationFailure(e){return (e.status>=400&&e.status<500&&e.status!==408?'رفض الخادم النشر: ':'تعذر تأكيد الوصول: ')+weeklyPublicationError(e)+(e.requestId?' — مرجع: '+e.requestId:'')}
   function weeklyPublicationError(error){
     const message=String(error?.message||error||''),code=String(error?.code||'');
     if(/MEMBERSHIP_ROLE_MISMATCH|MEMBERSHIP_INACTIVE|SUPERVISOR_REQUIRED/.test(code||message))return 'عضوية حساب المسؤول في المدرسة غير مفعلة أو لا تسمح بالنشر. يجب أن يعيد مدير المدرسة تفعيل الحساب من إدارة المستخدمين، ثم تسجل الدخول مجددًا.';
@@ -1080,10 +1083,11 @@
     try{
       const targets=(await refreshWeeklyPublicationRoster()).slice();if(!targets.length)throw new Error('لا توجد حسابات معلمين مفعلة مرتبطة بالمدرسة');
       const cur=currentReviewerIdentity(),now=new Date().toISOString(),candidate={...w,reopen_only:true,status:'نشط',execution_state:'in_progress',execution_confirmed_at:w.execution_confirmed_at||now,closed_at:'',reviewer_id:cur.id,reviewer_email:cur.email,reviewer_role:cur.role||'agent',reviewer_name:cur.name||'المسؤول'};
+      const snapshot=await WeeklyWorkflowCore.publicationSnapshot(window.PlatformStateEngine,weeklyPlanPayloadForTeacher(candidate,targets[0]));
       let delivered=0;const failed=[];
-      for(const t of targets){try{await WeeklyWorkflowCore.publishVerified(window.PlatformStateEngine,t.user_id,weeklyPlanPayloadForTeacher(candidate,t));delivered++;}catch(e){failed.push({id:t.user_id,name:t.name||t.user_id,error:String(e.message||e)})}}
+      for(const t of targets){try{await WeeklyWorkflowCore.publishVerified(window.PlatformStateEngine,t.user_id,weeklyPlanPayloadForTeacher(candidate,t),snapshot);delivered++;}catch(e){failed.push({id:t.user_id,name:t.name||t.user_id,error:publicationFailure(e)})}}
       if(delivered)Object.assign(w,{reopen_only:true,status:'نشط',execution_state:'in_progress',execution_confirmed_at:candidate.execution_confirmed_at,closed_at:'',reopened_at:now,reviewer_id:cur.id,reviewer_email:cur.email,reviewer_role:cur.role||'agent',reviewer_name:cur.name||'المسؤول'});
-      w.publication_state=failed.length?(delivered?'partial':'unverified'):'published';w.published_teacher_count=delivered;w.publish_failure_details=failed;w.publish_failed_teachers=failed.map(x=>x.name);
+      w.publication_state=failed.length?(delivered?'partial':'unverified'):'published';w.published_teacher_count=delivered;w.publication_target_count=targets.length;w.publish_failure_details=failed;w.publish_failed_teachers=failed.map(x=>x.name);
       if(delivered)await saveWeeks(w);
       weeklyMutationStatus(`تأكدت إعادة فتح الأسبوع ${w.number||''} لدى ${delivered} من ${targets.length} معلم/ـة.`+(failed.length?' تعذر التأكيد للباقين؛ أعد المحاولة. '+failed[0].error:''),!!failed.length);
     }catch(e){weeklyMutationStatus('لم تكتمل إعادة فتح الأسبوع: '+String(e.message||e),true)}finally{window.weeklyPublishBusy=false;renderAll();}
@@ -1104,14 +1108,15 @@
       const cur=currentReviewerIdentity();
       const candidate={...w,execution_confirmed_at:w.execution_confirmed_at||w.execution_attempted_at||new Date().toISOString(),execution_state:'in_progress',status:'نشط',reviewer_id:cur.id,reviewer_email:cur.email,reviewer_role:cur.role||'agent',reviewer_name:cur.name||'المسؤول'};
       const plans=targets.map(t=>({teacher:t,payload:weeklyPlanPayloadForTeacher(candidate,t)}));
+      const snapshot=(w.execution_confirmed_at||w.execution_attempted_at||w.publication_state)?await WeeklyWorkflowCore.publicationSnapshot(window.PlatformStateEngine,plans[0].payload):null;
       const failed=[];
       w.execution_attempted_at=candidate.execution_confirmed_at;
       publicationStarted=true;
       for(let i=0;i<plans.length;i++){
         const {teacher:t,payload}=plans[i];
         weeklyMutationStatus(`جارٍ نشر الأسبوع ${w.number||''} والتحقق من الوصول: ${i+1} من ${plans.length}. أبقِ الصفحة مفتوحة حتى ظهور النتيجة.`);
-        try{await WeeklyWorkflowCore.publishVerified(window.PlatformStateEngine,t.user_id,payload);delivered++;}
-        catch(e){console.error('[weekly publication]',t.user_id,e);failed.push({id:String(t.user_id),name:t.name||String(t.user_id),error:weeklyPublicationError(e)});}
+        try{await WeeklyWorkflowCore.publishVerified(window.PlatformStateEngine,t.user_id,payload,snapshot);delivered++;}
+        catch(e){console.error('[weekly publication]',t.user_id,e);failed.push({id:String(t.user_id),name:t.name||String(t.user_id),error:publicationFailure(e)});}
       }
       if(delivered){
         Object.assign(w,{execution_confirmed_at:candidate.execution_confirmed_at,execution_state:candidate.execution_state,status:candidate.status,reviewer_id:candidate.reviewer_id,reviewer_email:candidate.reviewer_email,reviewer_role:candidate.reviewer_role,reviewer_name:candidate.reviewer_name});

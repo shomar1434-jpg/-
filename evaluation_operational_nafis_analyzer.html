@@ -1530,7 +1530,7 @@ function stepper(){
   const idx = {input:0,process:0,review:1,analysis:2,follow:3}[S.step];
   return STEPS.map(([k,t,ic],i)=>{ const can = k==='input' || (S.acc && S.step!=='process'); return `<li><button class="step ${i<idx?'done':i===idx?'now':''}" data-act="goto" data-to="${k}" ${can?'':'disabled'} aria-current="${i===idx?'step':'false'}"><span class="dot">${i<idx?I('check',14):I(ic,14)}</span><span class="st-t">${t}</span></button></li>`; }).join('<li class="sep" aria-hidden="true"></li>');
 }
-function go(step){ S.step = step; if(step!=='input') store(); render(true); }
+function go(step){ if(['analysis','review','follow'].includes(step) && !Array.isArray(S.acc?.list)){ toast('افتح بطاقة تقويم قبل عرض نتائجها.','err'); step='input'; } S.step = step; if(step!=='input') store(); render(true); }
 function newCard(){ S.files = []; S.acc = null; S.res = null; S.demo = false; S.evalType = 'auto'; S.step = 'input'; restore(); render(true); }
 function render(animate, keep){
   const paint = () => {
@@ -2412,11 +2412,11 @@ async function libInit(){
   LIB.ready = true;
   if(S.step === 'input') render(false, true);
 }
-let libTimer = null;
+
 function libSaveCurrent(){
   if(!S.acc || S.demo || !S.acc.id) return;
-  clearTimeout(libTimer);
-  libTimer = setTimeout(() => libPut(entryFrom(S.acc, S.tab)), 400);
+  // Capture this card before navigation; cloud persistence is already debounced.
+  libPut(entryFrom(S.acc, S.tab));
 }
 function libOpenEntry(id){
   const e = LIB.list.find(x => x.id === id); if(!e) return;
@@ -4318,3 +4318,4 @@ async function analyzerCloudHydrate(){
 
 restore(); render(); libInit().then(opInit).then(nfInit).then(analyzerCloudHydrate);
 </script>
+<script src="evaluation-analyzer-additions.js?v=e558425c"></script>

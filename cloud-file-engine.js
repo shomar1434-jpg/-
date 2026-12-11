@@ -85,3 +85,4 @@
   async function download(fileId,fileName){const blob=await getBlob(fileId);const u=URL.createObjectURL(blob);const a=document.createElement('a');a.href=u;a.download=fileName||'file';a.click();setTimeout(()=>URL.revokeObjectURL(u),2000)}
   window.CloudFileEngine={VERSION,request,upload,uploadMany,list,listByLink,listFolders,createFolder,renameFolder,trashFolder,restoreFolder,renameFile,moveFile,signedUrl,trash,restore,purge,link,unlink,usage,audit,stats,health,getBlob,open,download};
 })();
+

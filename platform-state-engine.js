@@ -57,7 +57,7 @@
       for(let attempt=0;attempt<2&&res.r.status===409&&res.j.code==='STATE_WEEKLY_CONCURRENT_UPDATE';attempt++){
         await new Promise(resolve=>setTimeout(resolve,250*(attempt+1)));res=await send();
       }
-      if(!res.r.ok || res.j.ok===false) throw new Error(res.j.error||`فشلت مزامنة الحالة (${res.r.status})`);
+      if(!res.r.ok || res.j.ok===false){const e=new Error(res.j.error||`فشلت مزامنة الحالة (${res.r.status})`);e.status=res.r.status;e.code=res.j.code;e.requestId=res.j.requestId;throw e;}
       return res.j;
     }catch(error){
       if(error&&error.name==='AbortError'){

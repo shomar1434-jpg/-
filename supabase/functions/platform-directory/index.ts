@@ -18,7 +18,7 @@ Deno.serve(async(req)=>{
  const verifyAdminLinkToken=async(token:string,schoolId:string,supervisorUserId:string,supervisorRole:string)=>{const [expRaw,sig]=String(token||'').split('.');const exp=Number(expRaw);if(!Number.isFinite(exp)||Date.now()>exp||!sig)return false;const expected=await hmacHex(service,`${schoolId}|${supervisorUserId}|${supervisorRole}|${exp}`);if(expected.length!==sig.length)return false;let diff=0;for(let i=0;i<expected.length;i++)diff|=expected.charCodeAt(i)^sig.charCodeAt(i);return diff===0};
  try{
   const body:any=await req.json().catch(()=>({})),action=t(body.action,80);
-  const sb=createClient(url,service,{...(action==='inspect-login-school'?{global:{fetch:loginUpstreamFetch(12000)}}:{}),auth:{persistSession:false,autoRefreshToken:false}});
+  const sb=createClient(url,service,{...(action==='inspect-login-school'?{global:{fetch:loginUpstreamFetch(35000,fetch,30000)}}:{}),auth:{persistSession:false,autoRefreshToken:false}});
   if(action==='registration-contract-version')return json({ok:true,version:REGISTRATION_CONTRACT_VERSION,requestId});
   if(action==='inspect-login-school'){
    // The school login link is public. Resolve only its school identity, never a user or registration secret.

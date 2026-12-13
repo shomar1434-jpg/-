@@ -1,5 +1,5 @@
 // RL250: shared 45s login budget; tolerate slow upstreams without replaying writes.
-export function loginUpstreamFetch(budgetMs=45000, transport:typeof fetch=fetch){
+export function loginUpstreamFetch(budgetMs=45000, transport:typeof fetch=fetch, readAttemptMs=15000){
  const deadline=Date.now()+budgetMs;
  return async (input:RequestInfo|URL, init?:RequestInit):Promise<Response>=>{
   const method=String(init?.method||(input instanceof Request?input.method:'GET')).toUpperCase();
@@ -8,7 +8,7 @@ export function loginUpstreamFetch(budgetMs=45000, transport:typeof fetch=fetch)
    const remaining=deadline-Date.now();
    if(remaining<=0)throw new DOMException('Login upstream deadline exceeded','TimeoutError');
    const controller=new AbortController();
-   const timer=setTimeout(()=>controller.abort(),Math.min(method==='GET'?15000:20000,remaining));
+   const timer=setTimeout(()=>controller.abort(),Math.min(method==='GET'?readAttemptMs:20000,remaining));
    const abort=()=>controller.abort();
    originalSignal?.addEventListener('abort',abort,{once:true});
    if(originalSignal?.aborted)controller.abort();

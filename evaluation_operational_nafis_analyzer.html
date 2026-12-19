@@ -4247,11 +4247,20 @@ function nfAction(act, b){
    Supabase هو مصدر القراءة والكتابة الوحيد. لا تُقرأ بيانات تشغيلية من
    localStorage أو IndexedDB، ولا يحدث أي دمج بين مصدرين. */
 const ANALYZER_CLOUD_MODULE = 'evaluation_operational_nafis_analyzer';
-const ANALYZER_CLOUD_KEY = 'school_analyzer_workspace_v1';
+const ANALYZER_CLOUD_KEY = 'school_analyzer_workspace_v2';
+let analyzerBoundSchool='';
+const analyzerPageSchool=new URLSearchParams(location.search).get('schoolId')||new URLSearchParams(location.search).get('school_id')||sessionStorage.getItem('smart_school_tab_school_v1')||'';
+function analyzerContextOK(){const sid=analyzerSchoolId();return !!sid&&sid===analyzerBoundSchool&&(!analyzerPageSchool||sid===analyzerPageSchool);}
+function analyzerLock(){ANALYZER_CLOUD_SUPPRESS=true;clearTimeout(analyzerCloudTimer);document.body.textContent='تغيّرت المدرسة أو تعذر التحقق منها. افتح المحلل مجددًا من لوحة المدرسة.';}
+function analyzerCheck(){if(analyzerBoundSchool&&!analyzerContextOK())analyzerLock();}
+for(const evt of ['focus','pageshow','storage'])window.addEventListener(evt,analyzerCheck);
+document.addEventListener('visibilitychange',analyzerCheck);
+document.addEventListener('click',e=>{if(analyzerBoundSchool&&!analyzerContextOK()){e.preventDefault();e.stopImmediatePropagation();analyzerLock();}},true);
 let ANALYZER_CLOUD_SUPPRESS = true;
 let analyzerCloudTimer = null;
 let analyzerCloudWriteQueue=Promise.resolve();
 function analyzerReadCloudValue(result){
+  if(result?.analyzerScope!==2||result.schoolId!==analyzerBoundSchool||!analyzerContextOK())throw new Error('تعذر تأكيد عزل المدرسة');
   if(result?.ok===false)throw new Error(result.error||'تعذر قراءة المحلل');
   const row=(result?.items||[]).find(x=>x.state_key===ANALYZER_CLOUD_KEY&&(!x.owner_key||x.owner_key==='school')&&!x.deleted_at);
   return row?.payload?.value ?? result?.values?.[ANALYZER_CLOUD_KEY] ?? result?.[ANALYZER_CLOUD_KEY];
@@ -4269,7 +4278,7 @@ async function analyzerEnsureCloud(){
   const sid = analyzerSchoolId();
   const tokenSid = String(window.PlatformCloudSession?.schoolId?.() || '').trim();
   if(!sid) throw new Error('تعذر تحديد المدرسة الحالية');
-  if(tokenSid && tokenSid !== sid) throw new Error('جلسة السحابة لا تطابق المدرسة الحالية');
+  if((analyzerPageSchool&&analyzerPageSchool!==sid)||(analyzerBoundSchool&&analyzerBoundSchool!==sid)||tokenSid!==sid) throw new Error('جلسة السحابة لا تطابق المدرسة الحالية');
   return sid;
 }
 function analyzerCurrentState(){
@@ -4277,7 +4286,7 @@ function analyzerCurrentState(){
   return {acc:JSON.parse(JSON.stringify({...S.acc, list:undefined})), tab:S.tab, demo:false, at:Date.now()};
 }
 function analyzerSnapshot(sid){
-  return {schemaVersion:1, saveId:crypto.randomUUID(), schoolId:sid, savedAt:new Date().toISOString(), current:analyzerCurrentState(), analyses:JSON.parse(JSON.stringify(LIB.list || [])), plans:JSON.parse(JSON.stringify(OP.list || [])), nafs:JSON.parse(JSON.stringify(NF.list || []))};
+  return {schemaVersion:2, saveId:crypto.randomUUID(), schoolId:sid, savedAt:new Date().toISOString(), current:analyzerCurrentState(), analyses:JSON.parse(JSON.stringify(LIB.list || [])), plans:JSON.parse(JSON.stringify(OP.list || [])), nafs:JSON.parse(JSON.stringify(NF.list || []))};
 }
 async function analyzerCloudPersistNow(){
   if(ANALYZER_CLOUD_SUPPRESS) throw new Error('لم يكتمل استرجاع مساحة المدرسة؛ لم يتم الحفظ حمايةً للبيانات.');
@@ -4298,6 +4307,7 @@ function analyzerCloudSchedule(){
 async function analyzerCloudHydrate(){
   try{
     const sid = await analyzerEnsureCloud();
+    analyzerBoundSchool=sid;
     const pulled = await PlatformStateEngine.pull(ANALYZER_CLOUD_MODULE, 'school', [ANALYZER_CLOUD_KEY]);
     const raw = analyzerReadCloudValue(pulled);
     if(!raw){ ANALYZER_CLOUD_SUPPRESS = false; return; }
@@ -4316,6 +4326,7 @@ async function analyzerCloudHydrate(){
   }
 }
 
-restore(); render(); libInit().then(opInit).then(nfInit).then(analyzerCloudHydrate);
+document.body.inert=true;
+restore(); render(); libInit().then(opInit).then(nfInit).then(analyzerCloudHydrate).finally(()=>{document.body.inert=false;if(ANALYZER_CLOUD_SUPPRESS)analyzerLock()});
 </script>
 <script src="evaluation-analyzer-additions.js?v=e558425c"></script>

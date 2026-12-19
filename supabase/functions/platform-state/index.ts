@@ -185,6 +185,46 @@ Deno.serve(async(req)=>{
     }
 
 
+
+    // The legacy mixed snapshot remains immutable. Project only attributable entries.
+    if(moduleKey==='evaluation_operational_nafis_analyzer'){
+      const sid=String(s.school_id), key='school_analyzer_workspace_v2', old='school_analyzer_workspace_v1';
+      const deny=()=>json({error:'يلزم تحديث صفحة المحلل والتحقق من المدرسة',requestId},409);
+      if(!isManager || scope!=='school'||String(body.expectedSchoolId||'')!==sid)return deny();
+      if(action==='pull'){
+        if(body.keys?.length!==1||body.keys[0]!==key)return deny();
+        const q=await sb.from('platform_module_state').select('state_key,payload,deleted_at').eq('school_id',sid).eq('owner_key','school').eq('module_key',moduleKey).in('state_key',[key,old]);
+        if(q.error)throw q.error;
+        const row=q.data?.find((x:any)=>x.state_key===key)||q.data?.find((x:any)=>x.state_key===old);
+        let items:any[]=[];
+        if(row&&!row.deleted_at){
+          const d=JSON.parse(row.payload.value);
+          if(d.schoolId!==sid)return deny();
+          let value=row.payload.value;
+          if(row.state_key===old){
+            const dir=await sb.from('schools').select('school_name,school_code').eq('id',sid).single();if(dir.error)throw dir.error;
+            const code=String(dir.data.school_code||'').trim(),name=String(dir.data.school_name||'').trim();
+            const uniq=code?await sb.from('schools').select('id').eq('school_code',code).limit(2):null;
+            if(uniq?.error)throw uniq.error;
+            const sameName=name?await sb.from('schools').select('id').eq('school_name',name).limit(2):null;
+            if(sameName?.error)throw sameName.error;
+            const matches=(sc:any)=>{const c=String(sc?.ministry||'').trim(),n=String(sc?.name||'').trim();
+              if((c&&c!==code)||(n&&n!==name))return false;
+              const ids=c?uniq?.data:n?sameName?.data:null;
+              return ids?.length===1&&String(ids[0].id)===sid;
+            };
+            const select=(a:any,ok:(v:any)=>boolean)=>Array.isArray(a)?a.filter(x=>x&&ok(x)):[];
+            value=JSON.stringify({schemaVersion:2,schoolId:sid,current:null,analyses:select(d.analyses,x=>matches(x)&&matches(x.acc?.school)),plans:select(d.plans,x=>matches(x.school)),nafs:select(d.nafs,x=>matches(x.school)&&Array.isArray(x.cards)&&x.cards.every((c:any)=>matches(c?.school)))});
+          }
+          items=[{owner_key:'school',state_key:key,payload:{value}}];
+        }
+        return json({ok:true,analyzerScope:2,schoolId:sid,items});
+      }
+      if(action!=='bulk-upsert'||body.items?.length!==1||body.items[0]?.key!==key||body.items[0].deleted)return deny();
+      const d=JSON.parse(String(body.items[0]?.value||'null'));
+      if(d?.schemaVersion!==2||d.schoolId!==sid||!['analyses','plans','nafs'].every(k=>Array.isArray(d[k])))return deny();
+    }
+
     if(action==='health') return json({ok:true,version:'1.11.0-RL232-operational-plan-canonical-read',schoolId:s.school_id,userId:s.user_id,role:s.role});
 
     if(action==='recover-operational-plan'){
